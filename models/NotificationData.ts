@@ -3,7 +3,7 @@
  *
  * The backend builds it in one place (NotificationData.java in hashtaglocal-backend); the keys,
  * types and fields are described in
- * https://github.com/smallTechOrg/hashtaglocal-backend/blob/staging/NOTIFICATION_CONTRACT.md
+ * https://github.com/smallTechOrg/hashtaglocal-backend/blob/main/NOTIFICATION_CONTRACT.md
  * Change all three together.
  *
  * FCM delivers every value as a string, so ids stay strings here.
