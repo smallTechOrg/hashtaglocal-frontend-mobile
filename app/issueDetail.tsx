@@ -33,7 +33,8 @@ const IssueDetailScreen = () => {
     const [isDeleting, setIsDeleting] = useState(false);
     const [checkingDistance, setCheckingDistance] = useState(false);
     const [showStatusDetails, setShowStatusDetails] = useState(false);
-    const [showPortalStatusDetails, setShowPortalStatusDetails] = useState(false);
+    // Which govt reports have their status explanation open (each report toggles its own).
+    const [openPortalDetails, setOpenPortalDetails] = useState<Set<number>>(new Set());
     const isFocused = useIsFocused();
     const isFocusedRef = useRef(isFocused);
 
@@ -118,7 +119,27 @@ const IssueDetailScreen = () => {
 
     const { issue } = issueData.data;
 
-    const portalData = issue.gov_portal_data || [];
+    // Every govt portal report, newest first (SMA-76): a re-report adds one.
+    const portalData = [...(issue.gov_portal_data || [])].sort((a, b) => {
+        if (!a.created_at || !b.created_at) return 0;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+    const togglePortalDetails = (index: number) => {
+        setOpenPortalDetails((prev) => {
+            const next = new Set(prev);
+            if (next.has(index)) next.delete(index);
+            else next.add(index);
+            return next;
+        });
+    };
+
+    // "12 Nov 2026" — the backend sends zone-less UTC.
+    const formatReportDate = (dateString?: string) => {
+        if (!dateString) return "";
+        const date = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString) ? dateString : `${dateString}Z`);
+        return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    };
     
     // helper for portal duration text
     const getPortalDurationText = (portal: any) => {
@@ -370,11 +391,30 @@ const IssueDetailScreen = () => {
             <CustomText className="ml-2 font-bold text-lg">
             Government Portal Tracking
             </CustomText>
+            {portalData.length > 1 && (
+            <CustomText className="ml-auto text-gray-500 text-sm">
+            {portalData.length} reports
+            </CustomText>
+            )}
             </View>
 
             {portalData.map((portal, index) => (
 
-            <View key={index} className="border-t border-gray-200 pt-3 mb-4">
+            <View key={`${portal.tracking_id}-${index}`} className="border-t border-gray-200 pt-3 mb-4">
+
+            {/* Which report this is, and when it was filed */}
+            {portalData.length > 1 && (
+            <View className="flex-row justify-between items-center mb-2">
+            <CustomText className="text-gray-900 font-semibold">
+            {index === 0 ? "Latest report" : `Report ${portalData.length - index}`}
+            </CustomText>
+            {portal.created_at && (
+            <CustomText className="text-gray-500 text-sm">
+            Reported {formatReportDate(portal.created_at)}
+            </CustomText>
+            )}
+            </View>
+            )}
 
             {/* Tracking ID + Portal name */}
             <View className="flex-row justify-between items-center mb-2">
@@ -394,7 +434,7 @@ const IssueDetailScreen = () => {
 
             {/* Status */}
             <TouchableOpacity
-                onPress={() => setShowPortalStatusDetails(!showPortalStatusDetails)}
+                onPress={() => togglePortalDetails(index)}
                 className="mb-2"
                 activeOpacity={0.7}
             >
@@ -409,7 +449,7 @@ const IssueDetailScreen = () => {
 
             </View>
 
-            {showPortalStatusDetails && (
+            {openPortalDetails.has(index) && (
 
             <CustomText className="text-gray-600 text-sm mt-2">
 
