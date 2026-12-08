@@ -6,6 +6,7 @@ import KarmaBadge from "@/components/KarmaBadge";
 import { APIResponse } from "@/models/APIResponse";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
 import { calculateDaysActive, formatDate } from "@/utils/FormatDate";
+import { newestFirst } from "@/utils/media";
 import { formatLocationString } from "@/utils/ImageProcessing";
 import { handleShare } from "@/utils/Share";
 import { useUser } from "@/utils/UserContext";
@@ -34,7 +35,7 @@ const IssueDetailScreen = () => {
     const [checkingDistance, setCheckingDistance] = useState(false);
     const [showStatusDetails, setShowStatusDetails] = useState(false);
     // Which govt reports have their status explanation open (each report toggles its own).
-    const [openPortalDetails, setOpenPortalDetails] = useState<Set<number>>(new Set());
+    const [openPortalDetails, setOpenPortalDetails] = useState<Set<string>>(new Set());
     const isFocused = useIsFocused();
     const isFocusedRef = useRef(isFocused);
 
@@ -120,16 +121,16 @@ const IssueDetailScreen = () => {
     const { issue } = issueData.data;
 
     // Every govt portal report, newest first (SMA-76): a re-report adds one.
-    const portalData = [...(issue.gov_portal_data || [])].sort((a, b) => {
-        if (!a.created_at || !b.created_at) return 0;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
+    const portalData = newestFirst(issue.gov_portal_data);
 
-    const togglePortalDetails = (index: number) => {
+    // Keyed by tracking id, so an open report stays open when a refresh adds a newer one.
+    const portalKey = (portal: { tracking_id: string }, index: number) =>
+        portal.tracking_id || `report-${index}`;
+    const togglePortalDetails = (key: string) => {
         setOpenPortalDetails((prev) => {
             const next = new Set(prev);
-            if (next.has(index)) next.delete(index);
-            else next.add(index);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
             return next;
         });
     };
@@ -171,10 +172,7 @@ const IssueDetailScreen = () => {
 
     // Newest media first (SMA-75), so the slideshow opens on the latest photo. The original
     // report is therefore the last item.
-    const sortedMedia = [...issue.media_urls].sort((a, b) => {
-        if (!a.created_at || !b.created_at) return 0;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
+    const sortedMedia = newestFirst(issue.media_urls);
     const reportIndex = sortedMedia.length - 1;
 
     // Process media items for the slideshow (with username, description, timestamp, profile_photo per image)
@@ -400,7 +398,7 @@ const IssueDetailScreen = () => {
 
             {portalData.map((portal, index) => (
 
-            <View key={`${portal.tracking_id}-${index}`} className="border-t border-gray-200 pt-3 mb-4">
+            <View key={portalKey(portal, index)} className="border-t border-gray-200 pt-3 mb-4">
 
             {/* Which report this is, and when it was filed */}
             {portalData.length > 1 && (
@@ -434,7 +432,7 @@ const IssueDetailScreen = () => {
 
             {/* Status */}
             <TouchableOpacity
-                onPress={() => togglePortalDetails(index)}
+                onPress={() => togglePortalDetails(portalKey(portal, index))}
                 className="mb-2"
                 activeOpacity={0.7}
             >
@@ -449,7 +447,7 @@ const IssueDetailScreen = () => {
 
             </View>
 
-            {openPortalDetails.has(index) && (
+            {openPortalDetails.has(portalKey(portal, index)) && (
 
             <CustomText className="text-gray-600 text-sm mt-2">
 
