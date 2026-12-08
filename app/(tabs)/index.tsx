@@ -27,6 +27,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -123,7 +124,13 @@ export default function ChatScreen() {
         const bulletin = request.localityId
           ? await fetchBulletinForLocality(request.localityId)
           : await fetchBulletin(target ?? hashtagRef.current);
-        if (!bulletin) return;
+        if (!bulletin) {
+          Alert.alert("Bulletin not ready", "Today's bulletin for this area isn't out yet. Check again later.");
+          return;
+        }
+        // Pushes from today's backend carry no hashtag: take the city from the bulletin itself.
+        const bulletinTag = bulletin.hashtag?.replace(/^#/, "").toLowerCase();
+        if (!target && bulletinTag && bulletinTag !== hashtagRef.current) setHashtag(bulletinTag);
         openBulletinRef.current({
           id: -bulletin.id,
           kind: "BULLETIN",
@@ -135,6 +142,7 @@ export default function ChatScreen() {
         });
       } catch (e) {
         console.warn("[Chat] Couldn't open the bulletin from the push:", e);
+        Alert.alert("Couldn't open the bulletin", "Check your connection and try again.");
       }
     }
     function handle() {
