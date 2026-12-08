@@ -7,6 +7,7 @@ describe("parseNotificationData", () => {
         type: "BULLETIN",
         bulletinId: "7",
         localityId: "3",
+        hashtag: "koramangala",
         date: "2026-11-05",
         notificationLogId: "42",
       }),
@@ -14,6 +15,7 @@ describe("parseNotificationData", () => {
       type: "BULLETIN",
       bulletinId: "7",
       localityId: "3",
+      hashtag: "koramangala",
       date: "2026-11-05",
       notificationLogId: "42",
     });

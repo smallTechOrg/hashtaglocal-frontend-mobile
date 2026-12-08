@@ -14,7 +14,6 @@ import {
 import { router } from 'expo-router';
 import { PermissionsAndroid, Platform } from 'react-native';
 import {
-  BulletinNotificationData,
   NotificationData,
   parseNotificationData,
 } from '@/models/NotificationData';
@@ -22,6 +21,7 @@ import { trackNotificationOpened } from '@/utils/analytics';
 import { apiPost, apiRequest } from '@/utils/apiClient';
 import { clearCachedFCMToken, getCachedFCMToken, setCachedFCMToken } from '@/utils/fcmCache';
 import { showNotificationBanner } from '@/utils/notificationBannerService';
+import { requestBulletinOpen } from '@/utils/pendingBulletin';
 import {
   consumeNotifeeInitialNotification,
   ensureNotificationChannel,
@@ -186,22 +186,17 @@ export function navigateFromNotification(data: NotificationData | null | undefin
     });
     console.log('[FCM] Navigated to chat (chat notification), hashtag:', data.hashtag ?? '');
   } else if (data.type === 'BULLETIN') {
-    router.push({ pathname: '/bulletin', params: bulletinRouteParams(data) });
-    console.log('[FCM] Navigated to bulletin (bulletin notification)');
+    // The bulletin (and its quiz) opens as an overlay in the chat, switched to the push's locality
+    // — not the city browsed last (SMA-113). The chat picks the request up from the store.
+    requestBulletinOpen({
+      hashtag: data.hashtag,
+      localityId: data.localityId,
+      bulletinId: data.bulletinId,
+    });
+    // The chat is the `index` tab, so its path is `/`.
+    router.navigate('/');
+    console.log('[FCM] Opening bulletin in chat, hashtag:', data.hashtag ?? '', 'localityId:', data.localityId ?? '');
   }
-}
-
-/**
- * The backend's bulletin push carries { type, bulletinId, localityId, date, notificationLogId }.
- * Hand the ones that identify the bulletin to the screen as route params (only those present).
- */
-function bulletinRouteParams(data: BulletinNotificationData): Record<string, string> {
-  const params: Record<string, string> = {};
-  for (const key of ['bulletinId', 'localityId', 'date'] as const) {
-    const value = data[key];
-    if (value) params[key] = value;
-  }
-  return params;
 }
 
 // Holds the notification data when the app was opened from a killed state.
