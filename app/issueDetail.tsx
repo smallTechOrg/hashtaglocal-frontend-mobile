@@ -148,19 +148,21 @@ const IssueDetailScreen = () => {
             .replace(/\b\w/g, (c) => c.toUpperCase());
     };
 
-    // Sort media by created_at ascending (oldest first) so the original report is at index 0
+    // Newest media first (SMA-75), so the slideshow opens on the latest photo. The original
+    // report is therefore the last item.
     const sortedMedia = [...issue.media_urls].sort((a, b) => {
         if (!a.created_at || !b.created_at) return 0;
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
+    const reportIndex = sortedMedia.length - 1;
 
     // Process media items for the slideshow (with username, description, timestamp, profile_photo per image)
     const mediaItems = sortedMedia.map((media, index) => ({
         url: media.url,
         url_thumbnail: media.url_thumbnail,
-        description: media.description || (index === 0 ? issue.description : undefined),
-        username: media.username || (index === 0 ? issue.user.username : undefined),
-        profile_photo: media.profile_photo || (index === 0 ? issue.user.profile_photo : undefined),
+        description: media.description || (index === reportIndex ? issue.description : undefined),
+        username: media.username || (index === reportIndex ? issue.user.username : undefined),
+        profile_photo: media.profile_photo || (index === reportIndex ? issue.user.profile_photo : undefined),
         created_at: media.created_at ? formatDate(media.created_at) : undefined,
         days_active: media.created_at ? calculateDaysActive(media.created_at) : undefined,
     }));
