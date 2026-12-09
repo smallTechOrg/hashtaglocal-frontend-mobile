@@ -54,7 +54,17 @@ export interface QuizAttemptResult {
  * response includes the viewer's attempt status.
  */
 export async function fetchBulletin(hashtag: string): Promise<Bulletin | null> {
-  const url = `${API_BASE_URL}/api/v1/bulletin?hashtag=${encodeURIComponent(hashtag)}`;
+  return fetchBulletinFrom(`${API_BASE_URL}/api/v1/bulletin?hashtag=${encodeURIComponent(hashtag)}`);
+}
+
+/** Today's bulletin for a locality id (a push carries the id), or null when there is none yet. */
+export async function fetchBulletinForLocality(localityId: string): Promise<Bulletin | null> {
+  return fetchBulletinFrom(
+    `${API_BASE_URL}/api/v1/bulletin?locality_id=${encodeURIComponent(localityId)}`,
+  );
+}
+
+async function fetchBulletinFrom(url: string): Promise<Bulletin | null> {
   const token = await getAccessToken();
   const response = await apiRequest(url, {
     method: "GET",
