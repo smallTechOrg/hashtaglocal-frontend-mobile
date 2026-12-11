@@ -36,6 +36,7 @@ const IssueDetailScreen = () => {
     const [showStatusDetails, setShowStatusDetails] = useState(false);
     // Which govt reports have their status explanation open (each report toggles its own).
     const [openPortalDetails, setOpenPortalDetails] = useState<Set<string>>(new Set());
+    const [openEarlierReports, setOpenEarlierReports] = useState<Set<string>>(new Set());
     const isFocused = useIsFocused();
     const isFocusedRef = useRef(isFocused);
 
@@ -128,6 +129,15 @@ const IssueDetailScreen = () => {
         portal.tracking_id || `report-${index}`;
     const togglePortalDetails = (key: string) => {
         setOpenPortalDetails((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
+
+    const toggleEarlierReport = (key: string) => {
+        setOpenEarlierReports((prev) => {
             const next = new Set(prev);
             if (next.has(key)) next.delete(key);
             else next.add(key);
@@ -396,15 +406,46 @@ const IssueDetailScreen = () => {
             )}
             </View>
 
-            {portalData.map((portal, index) => (
+            <View className={portalData.length > 1 ? "border-t border-gray-200 pt-4" : ""}>
+            {portalData.map((portal, index) => {
+            const key = portalKey(portal, index);
+            const isTimeline = portalData.length > 1;
+            const isLast = index === portalData.length - 1;
+            const isLatest = index === 0;
+            const label = isLatest ? "Latest report" : `Report ${portalData.length - index}`;
+            // The latest report is always open; earlier ones start folded to one row.
+            const expanded = isLatest || openEarlierReports.has(key);
+            const isClosed = portal.status === "CLOSED";
 
-            <View key={portalKey(portal, index)} className="border-t border-gray-200 pt-3 mb-4">
+            return (
+            <View key={key} className={isTimeline ? "flex-row" : "border-t border-gray-200 pt-3 mb-3"}>
 
-            {/* Which report this is, and when it was filed */}
-            {portalData.length > 1 && (
+            {/* Timeline rail: a dot per report, coloured by its status, joined by a line to the next (older) one */}
+            {isTimeline && (
+            <View className="items-center mr-3" style={{ width: 14 }}>
+            <View
+                style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: 6,
+                    marginTop: 5,
+                    backgroundColor: isClosed ? "#16A34A" : "#2563EB",
+                }}
+            />
+            {!isLast && (
+            <View style={{ flex: 1, width: 2, marginTop: 4, backgroundColor: "#E5E7EB" }} />
+            )}
+            </View>
+            )}
+
+            <View className={isTimeline ? `flex-1 ${isLast ? "" : "pb-5"}` : ""}>
+
+            {isLatest ? (
+            /* Which report this is, and when it was filed */
+            portalData.length > 1 && (
             <View className="flex-row justify-between items-center mb-2">
             <CustomText className="text-gray-900 font-semibold">
-            {index === 0 ? "Latest report" : `Report ${portalData.length - index}`}
+            {label}
             </CustomText>
             {portal.created_at && (
             <CustomText className="text-gray-500 text-sm">
@@ -412,7 +453,42 @@ const IssueDetailScreen = () => {
             </CustomText>
             )}
             </View>
+            )
+            ) : (
+            /* An earlier report, folded: label, date and status; tap to see the rest */
+            <TouchableOpacity
+                onPress={() => toggleEarlierReport(key)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                className="flex-row items-center"
+            >
+            <View className="flex-1">
+            <CustomText className="text-gray-900 font-semibold">
+            {label}
+            </CustomText>
+            <CustomText className="text-gray-500 text-sm">
+            Tracking ID: {portal.tracking_id}
+            </CustomText>
+            </View>
+            <View className="items-end mr-1">
+            {portal.created_at && (
+            <CustomText className="text-gray-500 text-sm mb-1">
+            {formatReportDate(portal.created_at)}
+            </CustomText>
             )}
+            <View className={`px-3 py-1 rounded-full ${isClosed ? "bg-green-100" : "bg-blue-100"}`}>
+            <CustomText className={`text-xs font-bold uppercase ${isClosed ? "text-green-800" : "text-blue-800"}`}>
+            {portal.status}
+            </CustomText>
+            </View>
+            </View>
+            <MaterialIcons name={expanded ? "expand-less" : "expand-more"} size={24} color="#6B7280" />
+            </TouchableOpacity>
+            )}
+
+            {expanded && (
+            <View className={isLatest ? "" : "mt-3"}>
 
             {/* Tracking ID + Portal name */}
             <View className="flex-row justify-between items-center mb-2">
@@ -512,8 +588,13 @@ const IssueDetailScreen = () => {
             )}
 
             </View>
+            )}
 
-            ))}
+            </View>
+            </View>
+            );
+            })}
+            </View>
 
             </View>
             )}
