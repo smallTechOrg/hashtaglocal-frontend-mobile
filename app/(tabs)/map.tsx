@@ -851,8 +851,9 @@ export default function MapScreen() {
                  <Image
                    key={selectedIssue.id}
                    source={{
-                     uri: latestMedia(selectedIssue.media_urls)?.url_thumbnail,
-                     cacheKey: latestMedia(selectedIssue.media_urls)?.url_thumbnail?.split('?')[0],
+                     // The thumbnail is made a little after upload: the newest photo may not have one yet.
+                     uri: latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url,
+                     cacheKey: (latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url)?.split('?')[0],
                    }}
                    style={styles.previewImage}
                    contentFit="cover"

@@ -19,6 +19,7 @@ import {
   takeBulletinOpenRequest,
 } from "@/utils/pendingBulletin";
 import { trackBulletinOpened } from "@/utils/analytics";
+import { onNotificationNavigate } from "@/utils/notificationService";
 import { useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -88,6 +89,15 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
+  // chat): close the overlay first, or that screen opens under it. A bulletin push replaces it.
+  useEffect(
+    () =>
+      onNotificationNavigate((data) => {
+        if (data.type !== "BULLETIN") setBulletinPost(null);
+      }),
+    [],
+  );
   // Cache quiz attempts locally so reopening the overlay shows the result, not "Start Quiz".
   const attemptCache = useRef<Map<number, BulletinQuizAttempt>>(new Map());
   // Tracks which quiz IDs were completed this session so the chat card updates immediately.

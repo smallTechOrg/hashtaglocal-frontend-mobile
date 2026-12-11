@@ -36,6 +36,17 @@ export interface AuthError {
 const TIME_OUT = 30000; // 30 seconds
 
 // Function to refresh auth tokens using refresh token
+/**
+ * The server refused the refresh token (a 4xx from /auth/refresh): the session is over. Any other
+ * failure (offline, timeout, a 5xx) is transient and says nothing about the session.
+ */
+export class RefreshRejectedError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "RefreshRejectedError";
+  }
+}
+
 export async function refreshAuthToken(
   refreshToken: string,
   notificationToken?: string,
@@ -64,9 +75,13 @@ export async function refreshAuthToken(
   clearTimeout(timeoutId);
 
   if (!response.ok) {
-    const errorData: AuthError = await response.json();
+    const errorData: AuthError | null = await response.json().catch(() => null);
     console.log("Error data:", errorData);
-    throw new Error(errorData.error.message);
+    const message = errorData?.error?.message ?? `Token refresh failed (${response.status})`;
+    if (response.status >= 400 && response.status < 500) {
+      throw new RefreshRejectedError(message, response.status);
+    }
+    throw new Error(message);
   }
 
   return response.json();

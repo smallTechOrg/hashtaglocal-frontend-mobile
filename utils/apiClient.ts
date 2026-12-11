@@ -1,4 +1,4 @@
-import { refreshAuthToken } from "@/api/auth";
+import { RefreshRejectedError, refreshAuthToken } from "@/api/auth";
 import {
   clearTokens,
   getAccessToken,
@@ -33,7 +33,11 @@ let refreshPromise: Promise<string | null> | null = null;
 /**
  * Attempts to refresh the access token using the refresh token.
  * Uses a lock to prevent multiple simultaneous refresh attempts.
- * @returns The new access token or null if refresh failed
+ * @returns The new access token, or null when the session is over (no refresh token, it expired,
+ *   or the server refused it; the user is logged out).
+ * @throws When the refresh couldn't be done right now (offline, timeout, server error). The
+ *   tokens are kept and the user stays logged in: the request fails like any network error, and
+ *   the next one tries the refresh again.
  */
 async function refreshAccessToken(): Promise<string | null> {
   // If already refreshing, wait for the existing refresh to complete
@@ -77,7 +81,13 @@ async function refreshAccessToken(): Promise<string | null> {
       console.log("[ApiClient] Token refreshed successfully");
       return access_token.value;
     } catch (error) {
-      recordCrashError(getCrashlytics(), error instanceof Error ? error : new Error(String(error)), "[ApiClient] Failed to refresh token");
+      if (!(error instanceof RefreshRejectedError)) {
+        // Offline, a timeout or a server error (e.g. the radio still waking up as the app
+        // comes back from the background): not a sign the session is over, so keep it.
+        console.log("[ApiClient] Token refresh failed, keeping the session:", String(error));
+        throw error;
+      }
+      recordCrashError(getCrashlytics(), error, "[ApiClient] Failed to refresh token");
       await clearTokens();
       await clearCachedFCMToken();
       authEvents.emitSessionExpired();

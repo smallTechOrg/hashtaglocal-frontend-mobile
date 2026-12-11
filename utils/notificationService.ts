@@ -162,10 +162,24 @@ export function trackOpened(data: NotificationData | null | undefined): void {
   trackNotificationOpened(data?.notificationLogId ?? 'unknown', data?.type ?? 'unknown');
 }
 
+// Told about every tapped push before it navigates: a screen holding something over the app
+// (the chat's bulletin overlay is a Modal) can close it, so the push's screen isn't opened under it.
+type NotificationNavigateListener = (data: NotificationData) => void;
+const navigateListeners = new Set<NotificationNavigateListener>();
+
+/** Subscribes to tapped pushes, just before they navigate; returns the unsubscribe function. */
+export function onNotificationNavigate(listener: NotificationNavigateListener): () => void {
+  navigateListeners.add(listener);
+  return () => {
+    navigateListeners.delete(listener);
+  };
+}
+
 export function navigateFromNotification(data: NotificationData | null | undefined): void {
   if (!data) return;
 
   console.log('[FCM] Navigating from notification:', data.type, data);
+  navigateListeners.forEach((listener) => listener(data));
 
   // ISSUE_DETAIL covers every issue push: the reporter's "Issue is live", an ops broadcast, and the
   // locality's "New issue in …" / "Issue resolved in …".

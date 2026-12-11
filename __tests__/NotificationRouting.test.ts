@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 
 import { parseNotificationData } from "@/models/NotificationData";
-import { navigateFromNotification } from "@/utils/notificationService";
+import { navigateFromNotification, onNotificationNavigate } from "@/utils/notificationService";
 import { takeBulletinOpenRequest } from "@/utils/pendingBulletin";
 
 // notificationService pulls in native Firebase / Notifee modules; only the routing is under test.
@@ -160,5 +160,25 @@ describe("routing a tapped push", () => {
     route(undefined);
 
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+// The chat closes its bulletin overlay on a non-bulletin tap, so the push's screen isn't opened under it.
+describe("subscribers to a tapped push", () => {
+  it("hear about it before it navigates, until they unsubscribe", () => {
+    const heard: string[] = [];
+    const push = router.push as jest.Mock;
+    push.mockClear();
+    const unsubscribe = onNotificationNavigate((data) => {
+      heard.push(data.type);
+      expect(push).not.toHaveBeenCalled(); // not yet navigated
+    });
+
+    navigateFromNotification(parseNotificationData({ type: "BROADCAST" }));
+    unsubscribe();
+    navigateFromNotification(parseNotificationData({ type: "BROADCAST" }));
+
+    expect(heard).toEqual(["BROADCAST"]);
+    expect(push).toHaveBeenCalledTimes(2);
   });
 });
