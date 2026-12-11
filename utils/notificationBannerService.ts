@@ -10,12 +10,20 @@ export type BannerConfig = {
 
 type BannerListener = (config: BannerConfig) => void;
 
-let _listener: BannerListener | null = null;
+// A stack: the banner mounted last shows the push. A banner inside a Modal (which Android draws
+// in its own window, over the root banner) takes over while it's open; the root one is back
+// when it closes.
+const _listeners: BannerListener[] = [];
 
-export function setNotificationBannerListener(fn: BannerListener | null) {
-  _listener = fn;
+/** Registers a banner; returns the function that unregisters it. */
+export function addNotificationBannerListener(fn: BannerListener): () => void {
+  _listeners.push(fn);
+  return () => {
+    const i = _listeners.lastIndexOf(fn);
+    if (i !== -1) _listeners.splice(i, 1);
+  };
 }
 
 export function showNotificationBanner(config: BannerConfig) {
-  _listener?.(config);
+  _listeners[_listeners.length - 1]?.(config);
 }

@@ -37,7 +37,7 @@ export default function Index() {
         <View className="flex-row items-start mb-3">
           <MaterialIcons name="check-circle" size={20} color="#256D1B" />
           <CustomText className="ml-3 flex-1 text-gray-700">
-            What is an Issue? Anything that negatively impacts the community's well-being, safety, or environment.
+            What is an Issue? Anything that negatively impacts the community&apos;s well-being, safety, or environment.
           </CustomText>
         </View>
 

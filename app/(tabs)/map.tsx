@@ -1,4 +1,5 @@
 import { Event } from "@/api/events";
+import { latestMedia } from "@/utils/media";
 import { fetchLocalities } from "@/api/Feed";
 import { getIssuesByHashtag } from "@/api/IssueDetail";
 import CustomText from "@/components/CustomText";
@@ -71,7 +72,7 @@ interface IssueMarker {
   user?: { username?: string };
   verify_count?: number;
   created_at?: string;
-  media_urls?: { url: string; url_thumbnail?: string }[];
+  media_urls?: { url: string; url_thumbnail?: string; created_at?: string }[];
 }
 
 // Color mapping for issue types
@@ -850,8 +851,9 @@ export default function MapScreen() {
                  <Image
                    key={selectedIssue.id}
                    source={{
-                     uri: selectedIssue.media_urls[0].url_thumbnail,
-                     cacheKey: selectedIssue.media_urls[0].url_thumbnail?.split('?')[0],
+                     // The thumbnail is made a little after upload: the newest photo may not have one yet.
+                     uri: latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url,
+                     cacheKey: (latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url)?.split('?')[0],
                    }}
                    style={styles.previewImage}
                    contentFit="cover"

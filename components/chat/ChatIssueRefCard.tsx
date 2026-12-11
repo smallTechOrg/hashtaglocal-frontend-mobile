@@ -1,4 +1,5 @@
 import { fetchIssue } from "@/api/IssueDetail";
+import { latestMedia } from "@/utils/media";
 import CustomText from "@/components/CustomText";
 import { Issue } from "@/models/Issue";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -103,7 +104,7 @@ export default function ChatIssueRefCard({
 
   const status = STATUS_STYLE[(issue.status ?? "").toUpperCase()] ?? STATUS_STYLE.OPEN;
   const typeColor = ISSUE_TYPE_COLORS[(issue.type ?? "other").toLowerCase()] ?? ISSUE_TYPE_COLORS.other;
-  const thumb = issue.media_urls?.find((m) => m.url_thumbnail || m.url);
+  const thumb = latestMedia(issue.media_urls);
   const place =
     issue.location?.colloquial_name ||
     issue.location?.address ||

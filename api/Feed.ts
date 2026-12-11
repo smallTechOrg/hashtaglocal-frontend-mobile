@@ -1,6 +1,5 @@
 import { CreateFeedPostRequest, FeedListResponse } from "@/models/Feed";
-import { apiPost, apiRequest } from "@/utils/apiClient";
-import { getAccessToken } from "@/utils/tokenStorage";
+import { apiPost, apiRequest, getValidAccessToken } from "@/utils/apiClient";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -76,7 +75,8 @@ export async function fetchFeedTimeline(
   if (opts.limit) params.set("limit", String(opts.limit));
   if (opts.aggregate) params.set("aggregate", "true");
 
-  const token = await getAccessToken();
+  // Refreshed first: the server answers 401 to an expired token, even on this public read.
+  const token = await getValidAccessToken();
   const res = await apiRequest(`${API_BASE_URL}${API_ENDPOINTS.FEED}?${params.toString()}`, {
     method: "GET",
     skipAuth: true, // public read — don't bounce anonymous users to /login

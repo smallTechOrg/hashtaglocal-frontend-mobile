@@ -1,4 +1,5 @@
 import CustomText from "@/components/CustomText";
+import { latestMedia } from "@/utils/media";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
 import { calculateDaysActive } from "@/utils/FormatDate";
 import { ImageTraceHandle, startImageTrace } from "@/utils/imagePerf";
@@ -68,8 +69,8 @@ function NearbyIssueCard({
   isUpdating,
 }: NearbyIssueCardProps) {
   const traceRef = useRef<ImageTraceHandle | null>(null);
-  const thumbnailUrl =
-    issue.media_urls?.[0]?.url_thumbnail ?? issue.media_urls?.[0]?.url;
+  const latest = latestMedia(issue.media_urls);
+  const thumbnailUrl = latest?.url_thumbnail ?? latest?.url;
   const color = getIssueColor(issue.type);
   const daysActive = calculateDaysActive(issue.created_at);
   const locationText =

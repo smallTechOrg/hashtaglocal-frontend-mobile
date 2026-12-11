@@ -1,4 +1,4 @@
-import { BulletinQuizAttempt } from "@/api/bulletin";
+import { BulletinQuizAttempt, fetchBulletin, fetchBulletinForLocality } from "@/api/bulletin";
 import { createFeedPost } from "@/api/Feed";
 import BulletinOverlay from "@/components/bulletin/BulletinOverlay";
 import ChatBulletinCard from "@/components/chat/ChatBulletinCard";
@@ -13,7 +13,13 @@ import {
   getFastLocationWithProgressiveWatch,
 } from "@/utils/LocationService";
 import { useFeed } from "@/utils/useFeed";
+import {
+  BulletinOpenRequest,
+  subscribeBulletinOpenRequest,
+  takeBulletinOpenRequest,
+} from "@/utils/pendingBulletin";
 import { trackBulletinOpened } from "@/utils/analytics";
+import { onNotificationNavigate } from "@/utils/notificationService";
 import { useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -22,6 +28,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -82,6 +89,15 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
+  // chat): close the overlay first, or that screen opens under it. A bulletin push replaces it.
+  useEffect(
+    () =>
+      onNotificationNavigate((data) => {
+        if (data.type !== "BULLETIN") setBulletinPost(null);
+      }),
+    [],
+  );
   // Cache quiz attempts locally so reopening the overlay shows the result, not "Start Quiz".
   const attemptCache = useRef<Map<number, BulletinQuizAttempt>>(new Map());
   // Tracks which quiz IDs were completed this session so the chat card updates immediately.
@@ -103,6 +119,49 @@ export default function ChatScreen() {
       setBulletinPost(post);
     }
   }
+
+  // A bulletin push tap (SMA-113): switch to the push's locality and open its bulletin + quiz.
+  // The bulletin is fetched by locality, so it opens even when its post isn't on the first page.
+  const hashtagRef = useRef(hashtag);
+  hashtagRef.current = hashtag;
+  const openBulletinRef = useRef(openBulletin);
+  openBulletinRef.current = openBulletin;
+  useEffect(() => {
+    async function openFromPush(request: BulletinOpenRequest) {
+      const target = request.hashtag?.replace(/^#/, "").toLowerCase();
+      if (target && target !== hashtagRef.current) setHashtag(target);
+      try {
+        const bulletin = request.localityId
+          ? await fetchBulletinForLocality(request.localityId)
+          : await fetchBulletin(target ?? hashtagRef.current);
+        if (!bulletin) {
+          Alert.alert("Bulletin not ready", "Today's bulletin for this area isn't out yet. Check again later.");
+          return;
+        }
+        // Pushes from today's backend carry no hashtag: take the city from the bulletin itself.
+        const bulletinTag = bulletin.hashtag?.replace(/^#/, "").toLowerCase();
+        if (!target && bulletinTag && bulletinTag !== hashtagRef.current) setHashtag(bulletinTag);
+        openBulletinRef.current({
+          id: -bulletin.id,
+          kind: "BULLETIN",
+          status: "PUBLISHED",
+          pinned: false,
+          hashtag: bulletin.hashtag,
+          bulletin_id: bulletin.id,
+          bulletin,
+        });
+      } catch (e) {
+        console.warn("[Chat] Couldn't open the bulletin from the push:", e);
+        Alert.alert("Couldn't open the bulletin", "Check your connection and try again.");
+      }
+    }
+    function handle() {
+      const request = takeBulletinOpenRequest();
+      if (request) openFromPush(request);
+    }
+    handle(); // a tap that came in before this screen mounted (cold start)
+    return subscribeBulletinOpenRequest(handle);
+  }, [setHashtag]);
 
   const data = useMemo(() => posts, [posts]);
 
@@ -244,6 +303,10 @@ export default function ChatScreen() {
 
       {bulletinPost && (
         <BulletinOverlay
+          // One overlay per bulletin: its quiz state (started, attempt, timer) is set up from the
+          // first bulletin it gets, so a push opening another day's bulletin over an open one
+          // must get a fresh overlay.
+          key={bulletinPost.bulletin?.id ?? bulletinPost.id}
           post={bulletinPost}
           onClose={() => setBulletinPost(null)}
           headerHeight={headerHeight}

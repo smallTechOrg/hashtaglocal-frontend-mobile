@@ -1,4 +1,5 @@
 import { IMAGE_SLOW_LOAD_THRESHOLD_MS } from '@/constants/imageConfig';
+import { latestMedia } from "@/utils/media";
 import { calculateDaysActive } from "@/utils/FormatDate";
 import { ImageTraceHandle, startImageTrace } from '@/utils/imagePerf';
 import { MaterialIcons } from "@expo/vector-icons";
@@ -24,7 +25,7 @@ interface IssueListItemProps {
       district?: string;
     };
   };
-  media_urls?: { url: string; url_thumbnail?: string }[];
+  media_urls?: { url: string; url_thumbnail?: string; created_at?: string }[];
 }
 
 const ISSUE_TYPE_COLORS: Record<string, string> = {
@@ -68,8 +69,10 @@ export default function IssueListItem({
     "Location unknown";
 
   const daysActive = calculateDaysActive(created_at);
-  const thumbnailUrl = media_urls?.[0]?.url_thumbnail || media_urls?.[0]?.url;
-  const isThumbnail = !!media_urls?.[0]?.url_thumbnail;
+  // The newest photo (SMA-75), not the original report photo.
+  const latest = latestMedia(media_urls);
+  const thumbnailUrl = latest?.url_thumbnail || latest?.url;
+  const isThumbnail = !!latest?.url_thumbnail;
   const loadStartRef = useRef<number | null>(null);
   const traceRef = useRef<ImageTraceHandle | null>(null);
 

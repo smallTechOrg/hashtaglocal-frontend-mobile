@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { latestMedia } from "@/utils/media";
 
 export interface IssueMarker {
   id: number;
@@ -16,7 +17,7 @@ export interface IssueMarker {
     };
     address?: string;
   };
-  media_urls?: { url: string; url_thumbnail?: string }[];
+  media_urls?: { url: string; url_thumbnail?: string; created_at?: string }[];
   vote_count?: number;
   verify_count?: number;
 }
@@ -57,8 +58,8 @@ export function IssuesProvider({ children }: { children: ReactNode }) {
   const thumbnailCache = useMemo(() => {
     const cache: Record<number, string> = {};
     for (const issue of issues) {
-      const first = issue.media_urls?.[0];
-      if (first) cache[issue.id] = first.url_thumbnail ?? first.url;
+      const latest = latestMedia(issue.media_urls);
+      if (latest) cache[issue.id] = latest.url_thumbnail ?? latest.url;
     }
     return cache;
   }, [issues]);

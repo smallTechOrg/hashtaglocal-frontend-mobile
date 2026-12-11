@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CustomText from '@/components/CustomText';
 import { navigateFromNotification, trackOpened } from '@/utils/notificationService';
-import { BannerConfig, setNotificationBannerListener } from '@/utils/notificationBannerService';
+import { BannerConfig, addNotificationBannerListener } from '@/utils/notificationBannerService';
 import { cancelSystemTrayNotification } from '@/utils/notificationTray';
 
 const AUTO_DISMISS_MS = 10000;
@@ -65,8 +65,7 @@ export default function NotificationBanner() {
   );
 
   useEffect(() => {
-    setNotificationBannerListener(show);
-    return () => setNotificationBannerListener(null);
+    return addNotificationBannerListener(show);
   }, [show]);
 
   const panResponder = useRef(
