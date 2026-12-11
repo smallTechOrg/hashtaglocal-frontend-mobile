@@ -1,5 +1,6 @@
 import BulletinQuizSection, { isQuizActive } from "@/components/bulletin/BulletinQuizSection";
 import CustomText from "@/components/CustomText";
+import NotificationBanner from "@/components/NotificationBanner";
 import { FeedPost } from "@/models/Feed";
 import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -177,6 +178,10 @@ export default function BulletinOverlay({
           <CustomText style={styles.karmaBurstText}>+{QUIZ_KARMA}</CustomText>
         </View>
       </Animated.View>
+
+      {/* Android draws this Modal over the app's root banner, cutting off a push banner that
+          arrives while the bulletin is open: show it in here instead. */}
+      <NotificationBanner />
     </Modal>
   );
 }

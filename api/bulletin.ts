@@ -1,5 +1,4 @@
-import { apiPost, apiRequest } from "@/utils/apiClient";
-import { getAccessToken } from "@/utils/tokenStorage";
+import { apiPost, apiRequest, getValidAccessToken } from "@/utils/apiClient";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -65,7 +64,10 @@ export async function fetchBulletinForLocality(localityId: string): Promise<Bull
 }
 
 async function fetchBulletinFrom(url: string): Promise<Bulletin | null> {
-  const token = await getAccessToken();
+  // Refresh an expired token first: the server answers 401 to an expired one, even on this
+  // public read (a bulletin push tapped after the app sat in the background hit this).
+  // Signed out (no token): no header, a public read.
+  const token = await getValidAccessToken();
   const response = await apiRequest(url, {
     method: "GET",
     skipAuth: true,

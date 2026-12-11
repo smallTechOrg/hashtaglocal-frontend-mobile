@@ -293,6 +293,10 @@ export default function ChatScreen() {
 
       {bulletinPost && (
         <BulletinOverlay
+          // One overlay per bulletin: its quiz state (started, attempt, timer) is set up from the
+          // first bulletin it gets, so a push opening another day's bulletin over an open one
+          // must get a fresh overlay.
+          key={bulletinPost.bulletin?.id ?? bulletinPost.id}
           post={bulletinPost}
           onClose={() => setBulletinPost(null)}
           headerHeight={headerHeight}
