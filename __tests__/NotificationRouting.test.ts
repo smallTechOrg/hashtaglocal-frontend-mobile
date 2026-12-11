@@ -87,7 +87,7 @@ describe("routing a tapped push", () => {
     });
 
     route({ type: "BROADCAST" });
-    expect(push).toHaveBeenLastCalledWith("/map");
+    expect(push).toHaveBeenLastCalledWith("/(tabs)/map");
 
     route({ type: "ISSUE_DETAIL", issueId: "456" });
     expect(push).toHaveBeenLastCalledWith({ pathname: "/issueDetail", params: { id: "456" } });

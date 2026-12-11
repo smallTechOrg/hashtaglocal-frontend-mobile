@@ -173,7 +173,7 @@ export function navigateFromNotification(data: NotificationData | null | undefin
     router.push({ pathname: '/issueDetail', params: { id: data.issueId } });
     console.log(`[FCM] Navigated to issueDetail (${data.type}), issueId:`, data.issueId);
   } else if (data.type === 'BROADCAST') {
-    router.push('/map');
+    router.push('/(tabs)/map');
     console.log('[FCM] Navigated to map (broadcast notification)');
   } else if (data.type === 'CHAT') {
     // Opens the chat on the post's locality hashtag (backend PR #127), if sent. `refresh` is new

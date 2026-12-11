@@ -238,7 +238,7 @@ const IssueDetailScreen = () => {
         setIsDeleting(true);
         try {
             await rejectIssue(issueId);
-            router.replace("/map");
+            router.replace("/(tabs)/map");
         } catch (err) {
             const msg = err instanceof Error ? err.message : "Failed to delete issue";
             const crashlytics = getCrashlytics();
