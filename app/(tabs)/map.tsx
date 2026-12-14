@@ -109,6 +109,11 @@ export default function MapScreen() {
   // gates on this so it fits the right data, never the previous hashtag's during a switch.
   const [loadedHashtag, setLoadedHashtag] = useState<string | null>(null);
   const [selectedIssue, setSelectedIssue] = useState<IssueMarker | null>(null);
+  // The selected issue's newest photo. Its thumbnail is made a little after upload, so it may not have one yet.
+  const selectedPhoto = useMemo(() => {
+    const latest = latestMedia(selectedIssue?.media_urls);
+    return latest?.url_thumbnail ?? latest?.url;
+  }, [selectedIssue]);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
   const [checkingDistance, setCheckingDistance] = useState(false);
@@ -851,9 +856,8 @@ export default function MapScreen() {
                  <Image
                    key={selectedIssue.id}
                    source={{
-                     // The thumbnail is made a little after upload: the newest photo may not have one yet.
-                     uri: latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url,
-                     cacheKey: (latestMedia(selectedIssue.media_urls)?.url_thumbnail ?? latestMedia(selectedIssue.media_urls)?.url)?.split('?')[0],
+                     uri: selectedPhoto,
+                     cacheKey: selectedPhoto?.split('?')[0],
                    }}
                    style={styles.previewImage}
                    contentFit="cover"

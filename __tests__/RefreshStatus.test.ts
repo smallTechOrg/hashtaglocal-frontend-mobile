@@ -5,7 +5,7 @@ import { RefreshRejectedError, refreshAuthToken } from "@/api/auth";
 jest.mock("@/utils/appVersion", () => ({ getAppVersion: () => "1.0.0" }));
 
 function answer(status: number, body: unknown = { error: { message: `status ${status}` } }) {
-  global.fetch = jest.fn(async () => ({
+  globalThis.fetch = jest.fn(async () => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
@@ -26,7 +26,7 @@ describe("a failed token refresh", () => {
   });
 
   it("is only transient when the server can't be reached", async () => {
-    global.fetch = jest.fn(async () => {
+    globalThis.fetch = jest.fn(async () => {
       throw new TypeError("Network request failed");
     }) as unknown as typeof fetch;
     const error = await refreshAuthToken("refresh").catch((e: unknown) => e);
@@ -37,7 +37,7 @@ describe("a failed token refresh", () => {
     answer(401, { error: { message: "Session is inactive" } });
     await expect(refreshAuthToken("refresh")).rejects.toThrow("Session is inactive");
 
-    global.fetch = jest.fn(async () => ({
+    globalThis.fetch = jest.fn(async () => ({
       ok: false,
       status: 401,
       json: async () => {
