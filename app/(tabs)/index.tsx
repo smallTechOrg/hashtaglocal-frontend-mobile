@@ -77,12 +77,17 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  // Counts bulletin pushes being opened: only the newest one's fetch may open the overlay.
+  const bulletinPushSeq = useRef(0);
   // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
-  // chat): close the overlay first, or that screen opens under it. A bulletin push replaces it.
+  // chat): close the overlay first, or that screen opens under it, and drop a bulletin still
+  // loading, or it pops up over that screen. A bulletin push replaces the overlay.
   useEffect(
     () =>
       onNotificationNavigate((data) => {
-        if (data.type !== "BULLETIN") setBulletinPost(null);
+        if (data.type === "BULLETIN") return;
+        bulletinPushSeq.current += 1;
+        setBulletinPost(null);
       }),
     [],
   );
@@ -115,13 +120,18 @@ export default function ChatScreen() {
   const openBulletinRef = useRef(openBulletin);
   openBulletinRef.current = openBulletin;
   useEffect(() => {
+    let mounted = true;
     async function openFromPush(request: BulletinOpenRequest) {
+      // Two pushes tapped in quick succession: the later one wins, whichever fetch ends first.
+      const seq = ++bulletinPushSeq.current;
+      const isCurrent = () => mounted && seq === bulletinPushSeq.current;
       const target = request.hashtag?.replace(/^#/, "").toLowerCase();
       if (target && target !== hashtagRef.current) setHashtag(target);
       try {
         const bulletin = request.localityId
           ? await fetchBulletinForLocality(request.localityId)
           : await fetchBulletin(target ?? hashtagRef.current);
+        if (!isCurrent()) return;
         if (!bulletin) {
           Alert.alert("Bulletin not ready", "Today's bulletin for this area isn't out yet. Check again later.");
           return;
@@ -140,6 +150,7 @@ export default function ChatScreen() {
         });
       } catch (e) {
         console.warn("[Chat] Couldn't open the bulletin from the push:", e);
+        if (!isCurrent()) return;
         Alert.alert("Couldn't open the bulletin", "Check your connection and try again.");
       }
     }
@@ -148,7 +159,11 @@ export default function ChatScreen() {
       if (request) openFromPush(request);
     }
     handle(); // a tap that came in before this screen mounted (cold start)
-    return subscribeBulletinOpenRequest(handle);
+    const unsubscribe = subscribeBulletinOpenRequest(handle);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, [setHashtag]);
 
   const data = useMemo(() => posts, [posts]);
