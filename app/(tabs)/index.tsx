@@ -8,6 +8,7 @@ import ChatMediaCard from "@/components/chat/ChatMediaCard";
 import CustomText from "@/components/CustomText";
 import { CreateFeedPostRequest, FeedPost } from "@/models/Feed";
 import { useHashtag } from "@/utils/HashtagContext";
+import { timeAgo } from "@/utils/FormatDate";
 import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
@@ -39,19 +40,6 @@ import {
 } from "react-native";
 
 const ACCENT = "#256d1b";
-
-/** "just now / 5m / 3h / 2d" — backend sends zone-less UTC, so append Z when missing. */
-function timeAgo(dateString?: string): string {
-  if (!dateString) return "";
-  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString);
-  const date = new Date(hasZone ? dateString : `${dateString}Z`);
-  const mins = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
-}
 
 export default function ChatScreen() {
   const { user } = useUser();
@@ -303,10 +291,6 @@ export default function ChatScreen() {
 
       {bulletinPost && (
         <BulletinOverlay
-          // One overlay per bulletin: its quiz state (started, attempt, timer) is set up from the
-          // first bulletin it gets, so a push opening another day's bulletin over an open one
-          // must get a fresh overlay.
-          key={bulletinPost.bulletin?.id ?? bulletinPost.id}
           post={bulletinPost}
           onClose={() => setBulletinPost(null)}
           headerHeight={headerHeight}

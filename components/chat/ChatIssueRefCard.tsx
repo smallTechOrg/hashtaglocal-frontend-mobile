@@ -1,5 +1,6 @@
 import { fetchIssue } from "@/api/IssueDetail";
 import { latestMedia } from "@/utils/media";
+import { timeAgo } from "@/utils/FormatDate";
 import CustomText from "@/components/CustomText";
 import { Issue } from "@/models/Issue";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -27,17 +28,6 @@ const STATUS_STYLE: Record<string, { label: string; color: string; bg: string }>
 
 function prettyType(type?: string) {
   return (type || "Other").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function timeAgo(dateString?: string): string {
-  if (!dateString) return "";
-  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString);
-  const mins = Math.floor((Date.now() - new Date(hasZone ? dateString : `${dateString}Z`).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
 }
 
 // Module-level cache so the same issue isn't re-fetched per render across the stream.

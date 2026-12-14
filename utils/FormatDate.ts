@@ -1,9 +1,31 @@
+/** True when an ISO date string already says its zone ("Z", "+05:30", "-0400"). */
+const HAS_ZONE = /(?:[zZ]|[+-]\d{2}:?\d{2})$/;
+
+/** Parse a backend date. The backend sends zone-less UTC, so a string without a zone is read as UTC. */
+export const parseUtc = (dateString: string): Date =>
+    new Date(HAS_ZONE.test(dateString) ? dateString : `${dateString}Z`);
+
+/** "just now / 5m / 3h / 2d" */
+export const timeAgo = (dateString?: string): string => {
+    if (!dateString) return "";
+    const mins = Math.floor((Date.now() - parseUtc(dateString).getTime()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h`;
+    return `${Math.floor(hrs / 24)}d`;
+};
+
+/** "12 Nov 2026" */
+export const formatShortDate = (dateString?: string): string => {
+    if (!dateString) return "";
+    return parseUtc(dateString).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
+
 export const formatDate = (dateString: string): string => {
     if (!dateString) return "";
 
-    // Fix: If the string doesn't end with 'Z', append it to force UTC interpretation
-    const utcString = dateString.endsWith('Z') ? dateString : `${dateString}Z`;
-    const date = new Date(utcString);
+    const date = parseUtc(dateString);
     return date.toLocaleString('en-IN', {
         day: '2-digit',
         month: 'short',
@@ -18,8 +40,7 @@ export const formatDate = (dateString: string): string => {
   
 export const formatEventDate = (dateStr: string): string => {
     if (!dateStr) return "";
-    const utc = dateStr.endsWith("Z") ? dateStr : `${dateStr}Z`;
-    const date = new Date(utc);
+    const date = parseUtc(dateStr);
     return date.toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "short",
@@ -30,8 +51,7 @@ export const formatEventDate = (dateStr: string): string => {
 
 export const formatEventTime = (dateStr: string): string => {
     if (!dateStr) return "";
-    const utc = dateStr.endsWith("Z") ? dateStr : `${dateStr}Z`;
-    const date = new Date(utc);
+    const date = parseUtc(dateStr);
     return date.toLocaleTimeString("en-IN", {
         hour: "2-digit",
         minute: "2-digit",
@@ -43,11 +63,7 @@ export const formatEventTime = (dateStr: string): string => {
 export const calculateDaysActive = (dateString: string): string => {
     if (!dateString) return "";
 
-    const utcString = dateString.endsWith("Z")
-        ? dateString
-        : `${dateString}Z`;
-
-    const date = new Date(utcString);
+    const date = parseUtc(dateString);
     if (isNaN(date.getTime())) return "";
 
     const now = new Date();

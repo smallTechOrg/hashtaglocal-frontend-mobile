@@ -5,7 +5,7 @@ import IssueImage from "@/components/IssueImage/IssueImage";
 import KarmaBadge from "@/components/KarmaBadge";
 import { APIResponse } from "@/models/APIResponse";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
-import { calculateDaysActive, formatDate } from "@/utils/FormatDate";
+import { calculateDaysActive, formatDate, formatShortDate } from "@/utils/FormatDate";
 import { newestFirst } from "@/utils/media";
 import { formatLocationString } from "@/utils/ImageProcessing";
 import { handleShare } from "@/utils/Share";
@@ -21,6 +21,37 @@ import { ActivityIndicator, Alert, ScrollView, TouchableOpacity, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const DISTANCE_THRESHOLD = 50; // 50 meters
+
+/** A copy of the set with the key added, or removed if it was there. */
+const toggleInSet = (set: Set<string>, key: string): Set<string> => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+};
+
+/** Colours for a govt report's status, shared by the timeline dot, the folded pill and the status box. */
+const PORTAL_STATUS_STYLES = {
+    CLOSED: {
+        color: "#16A34A",
+        icon: "check-circle",
+        pill: "bg-green-100",
+        pillText: "text-green-800",
+        box: "bg-green-50 border-green-200",
+        boxText: "text-green-900",
+    },
+    OPEN: {
+        color: "#2563EB",
+        icon: "info",
+        pill: "bg-blue-100",
+        pillText: "text-blue-800",
+        box: "bg-blue-50 border-blue-200",
+        boxText: "text-blue-900",
+    },
+} as const;
+
+const portalStatusStyle = (status?: string) =>
+    status === "CLOSED" ? PORTAL_STATUS_STYLES.CLOSED : PORTAL_STATUS_STYLES.OPEN;
 
 const IssueDetailScreen = () => {
     const params = useLocalSearchParams<{ id?: string; issueId?: string; refresh?: string }>();
@@ -127,30 +158,8 @@ const IssueDetailScreen = () => {
     // Keyed by tracking id, so an open report stays open when a refresh adds a newer one.
     const portalKey = (portal: { tracking_id: string }, index: number) =>
         portal.tracking_id || `report-${index}`;
-    const togglePortalDetails = (key: string) => {
-        setOpenPortalDetails((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
-
-    const toggleEarlierReport = (key: string) => {
-        setOpenEarlierReports((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
-
-    // "12 Nov 2026" — the backend sends zone-less UTC.
-    const formatReportDate = (dateString?: string) => {
-        if (!dateString) return "";
-        const date = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString) ? dateString : `${dateString}Z`);
-        return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-    };
+    const togglePortalDetails = (key: string) => setOpenPortalDetails((prev) => toggleInSet(prev, key));
+    const toggleEarlierReport = (key: string) => setOpenEarlierReports((prev) => toggleInSet(prev, key));
     
     // helper for portal duration text
     const getPortalDurationText = (portal: any) => {
@@ -415,7 +424,7 @@ const IssueDetailScreen = () => {
             const label = isLatest ? "Latest report" : `Report ${portalData.length - index}`;
             // The latest report is always open; earlier ones start folded to one row.
             const expanded = isLatest || openEarlierReports.has(key);
-            const isClosed = portal.status === "CLOSED";
+            const statusStyle = portalStatusStyle(portal.status);
 
             return (
             <View key={key} className={isTimeline ? "flex-row" : "border-t border-gray-200 pt-3 mb-3"}>
@@ -429,7 +438,7 @@ const IssueDetailScreen = () => {
                     height: 12,
                     borderRadius: 6,
                     marginTop: 5,
-                    backgroundColor: isClosed ? "#16A34A" : "#2563EB",
+                    backgroundColor: statusStyle.color,
                 }}
             />
             {!isLast && (
@@ -449,7 +458,7 @@ const IssueDetailScreen = () => {
             </CustomText>
             {portal.created_at && (
             <CustomText className="text-gray-500 text-sm">
-            Reported {formatReportDate(portal.created_at)}
+            Reported {formatShortDate(portal.created_at)}
             </CustomText>
             )}
             </View>
@@ -474,11 +483,11 @@ const IssueDetailScreen = () => {
             <View className="items-end mr-1">
             {portal.created_at && (
             <CustomText className="text-gray-500 text-sm mb-1">
-            {formatReportDate(portal.created_at)}
+            {formatShortDate(portal.created_at)}
             </CustomText>
             )}
-            <View className={`px-3 py-1 rounded-full ${isClosed ? "bg-green-100" : "bg-blue-100"}`}>
-            <CustomText className={`text-xs font-bold uppercase ${isClosed ? "text-green-800" : "text-blue-800"}`}>
+            <View className={`px-3 py-1 rounded-full ${statusStyle.pill}`}>
+            <CustomText className={`text-xs font-bold uppercase ${statusStyle.pillText}`}>
             {portal.status}
             </CustomText>
             </View>
@@ -508,22 +517,22 @@ const IssueDetailScreen = () => {
 
             {/* Status */}
             <TouchableOpacity
-                onPress={() => togglePortalDetails(portalKey(portal, index))}
+                onPress={() => togglePortalDetails(key)}
                 className="mb-2"
                 activeOpacity={0.7}
             >
 
-            <View className="flex-row items-center gap-2 bg-blue-50 px-4 py-3 rounded-lg border border-blue-200">
+            <View className={`flex-row items-center gap-2 px-4 py-3 rounded-lg border ${statusStyle.box}`}>
 
-            <MaterialIcons name="info" size={18} color="#2563EB" />
+            <MaterialIcons name={statusStyle.icon} size={18} color={statusStyle.color} />
 
-            <CustomText className="text-blue-900 font-bold uppercase">
+            <CustomText className={`font-bold uppercase ${statusStyle.boxText}`}>
             {portal.status}
             </CustomText>
 
             </View>
 
-            {openPortalDetails.has(portalKey(portal, index)) && (
+            {openPortalDetails.has(key) && (
 
             <CustomText className="text-gray-600 text-sm mt-2">
 

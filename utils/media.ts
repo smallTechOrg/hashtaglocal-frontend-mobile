@@ -1,3 +1,5 @@
+import { parseUtc } from "@/utils/FormatDate";
+
 /** A media item as the issue API sends it; only the fields used for ordering and display. */
 export interface DatedMedia {
   url?: string;
@@ -8,8 +10,7 @@ export interface DatedMedia {
 
 function timeOf(media: DatedMedia): number {
   if (!media.created_at) return Number.NEGATIVE_INFINITY;
-  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(media.created_at);
-  const t = new Date(hasZone ? media.created_at : `${media.created_at}Z`).getTime();
+  const t = parseUtc(media.created_at).getTime();
   return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
 }
 
