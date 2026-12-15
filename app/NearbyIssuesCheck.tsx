@@ -1,3 +1,4 @@
+import { getIssuesByLocation } from "@/api/IssueDetail";
 import CustomText from "@/components/CustomText";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
 import { calculateDaysActive } from "@/utils/FormatDate";
@@ -265,11 +266,28 @@ export default function NearbyIssuesCheck() {
 
         setUserLocation(location);
 
-        // Filter nearby issues from context
+        // Ask the server for issues around the user. The shared `issues` list is only filled by
+        // the Map tab, for the hashtag picked there: it is empty until the Map has been opened,
+        // and misses issues of other localities, so relying on it let duplicates through.
+        // Fall back to it only if the request fails (offline, server error).
+        let candidates: IssueMarker[];
+        try {
+          candidates =
+            (await getIssuesByLocation(location.latitude, location.longitude)) ?? [];
+        } catch (fetchErr) {
+          const crashlytics = getCrashlytics();
+          log(crashlytics, "Nearby issues fetch failed on NearbyIssuesCheck; using loaded issues");
+          recordCrashError(
+            crashlytics,
+            fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr))
+          );
+          candidates = issues;
+        }
+
         const nearby = getNearbyIssues(
           location.latitude,
           location.longitude,
-          issues
+          candidates
         );
 
         // No nearby issues → skip straight to camera
