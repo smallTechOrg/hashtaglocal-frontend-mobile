@@ -456,7 +456,7 @@ export default function RootLayout() {
       if (url.includes("auth/callback") && url.includes("access_token")) {
         const queryString = url.split("?")[1];
         if (queryString) {
-          const params = Object.fromEntries(new URLSearchParams(queryString).entries());
+          const params = Object.fromEntries(new URLSearchParams(queryString));
           console.log("[Linking] Auth callback detected – routing explicitly to /auth/callback");
           router.replace({ pathname: "/auth/callback", params });
         }

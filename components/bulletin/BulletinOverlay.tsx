@@ -1,5 +1,6 @@
 import BulletinQuizSection, { isQuizActive } from "@/components/bulletin/BulletinQuizSection";
 import CustomText from "@/components/CustomText";
+import NotificationBanner from "@/components/NotificationBanner";
 import { FeedPost } from "@/models/Feed";
 import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -41,9 +42,19 @@ export default function BulletinOverlay({
   const { addPendingKarma } = useKarma();
   const bulletin = post.bulletin;
   const w = bulletin?.weather;
-  const [quizStarted, setQuizStarted] = useState(
-    () => bulletin?.quiz != null && !bulletin.quiz.attempt && isQuizActive(bulletin.quiz.id),
-  );
+  const startsInQuiz = () =>
+    bulletin?.quiz != null && !bulletin.quiz.attempt && isQuizActive(bulletin.quiz.id);
+  const [quizStarted, setQuizStarted] = useState(startsInQuiz);
+
+  // A push can open another bulletin over this one. The Modal stays mounted (on iOS, closing one
+  // Modal and opening another in the same render can leave neither shown), so reset this
+  // bulletin's quiz state here, and remount the content below by its key.
+  const bulletinKey = bulletin?.id ?? post.id;
+  const [shownKey, setShownKey] = useState(bulletinKey);
+  if (shownKey !== bulletinKey) {
+    setShownKey(bulletinKey);
+    setQuizStarted(startsInQuiz());
+  }
 
   // Slide-down exit only — no entrance animation
   const translateY = useSharedValue(0);
@@ -109,6 +120,7 @@ export default function BulletinOverlay({
           </View>
 
           <ScrollView
+            key={bulletinKey}
             contentContainerStyle={styles.body}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -177,6 +189,10 @@ export default function BulletinOverlay({
           <CustomText style={styles.karmaBurstText}>+{QUIZ_KARMA}</CustomText>
         </View>
       </Animated.View>
+
+      {/* Android draws this Modal over the app's root banner, cutting off a push banner that
+          arrives while the bulletin is open: show it in here instead. */}
+      <NotificationBanner />
     </Modal>
   );
 }

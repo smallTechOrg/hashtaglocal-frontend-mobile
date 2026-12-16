@@ -1,4 +1,5 @@
 import { Event } from "@/api/events";
+import { latestMedia } from "@/utils/media";
 import { fetchLocalities } from "@/api/Feed";
 import { getIssuesByHashtag } from "@/api/IssueDetail";
 import CustomText from "@/components/CustomText";
@@ -71,7 +72,7 @@ interface IssueMarker {
   user?: { username?: string };
   verify_count?: number;
   created_at?: string;
-  media_urls?: { url: string; url_thumbnail?: string }[];
+  media_urls?: { url: string; url_thumbnail?: string; created_at?: string }[];
 }
 
 // Color mapping for issue types
@@ -108,6 +109,11 @@ export default function MapScreen() {
   // gates on this so it fits the right data, never the previous hashtag's during a switch.
   const [loadedHashtag, setLoadedHashtag] = useState<string | null>(null);
   const [selectedIssue, setSelectedIssue] = useState<IssueMarker | null>(null);
+  // The selected issue's newest photo. Its thumbnail is made a little after upload, so it may not have one yet.
+  const selectedPhoto = useMemo(() => {
+    const latest = latestMedia(selectedIssue?.media_urls);
+    return latest?.url_thumbnail ?? latest?.url;
+  }, [selectedIssue]);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
   const [checkingDistance, setCheckingDistance] = useState(false);
@@ -850,8 +856,8 @@ export default function MapScreen() {
                  <Image
                    key={selectedIssue.id}
                    source={{
-                     uri: selectedIssue.media_urls[0].url_thumbnail,
-                     cacheKey: selectedIssue.media_urls[0].url_thumbnail?.split('?')[0],
+                     uri: selectedPhoto,
+                     cacheKey: selectedPhoto?.split('?')[0],
                    }}
                    style={styles.previewImage}
                    contentFit="cover"

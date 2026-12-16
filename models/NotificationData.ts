@@ -14,11 +14,12 @@ type CommonData = {
   notificationLogId?: string;
 };
 
-/** Daily bulletin push: opens the bulletin page. */
+/** Daily bulletin push: opens the chat on `hashtag`'s locality with its bulletin and quiz. */
 export type BulletinNotificationData = CommonData & {
   type: 'BULLETIN';
   bulletinId?: string;
   localityId?: string;
+  hashtag?: string;
   date?: string;
 };
 
@@ -78,6 +79,7 @@ export function parseNotificationData(raw: unknown): NotificationData | null {
         ...withoutUndefined({
           bulletinId: str('bulletinId'),
           localityId: str('localityId'),
+          hashtag: str('hashtag'),
           date: str('date'),
         }),
       };

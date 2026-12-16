@@ -1,5 +1,4 @@
-import { apiPost, apiRequest } from "@/utils/apiClient";
-import { getAccessToken } from "@/utils/tokenStorage";
+import { apiPost, apiRequest, getValidAccessToken } from "@/utils/apiClient";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -54,8 +53,21 @@ export interface QuizAttemptResult {
  * response includes the viewer's attempt status.
  */
 export async function fetchBulletin(hashtag: string): Promise<Bulletin | null> {
-  const url = `${API_BASE_URL}/api/v1/bulletin?hashtag=${encodeURIComponent(hashtag)}`;
-  const token = await getAccessToken();
+  return fetchBulletinFrom(`${API_BASE_URL}/api/v1/bulletin?hashtag=${encodeURIComponent(hashtag)}`);
+}
+
+/** Today's bulletin for a locality id (a push carries the id), or null when there is none yet. */
+export async function fetchBulletinForLocality(localityId: string): Promise<Bulletin | null> {
+  return fetchBulletinFrom(
+    `${API_BASE_URL}/api/v1/bulletin?locality_id=${encodeURIComponent(localityId)}`,
+  );
+}
+
+async function fetchBulletinFrom(url: string): Promise<Bulletin | null> {
+  // Refresh an expired token first: the server answers 401 to an expired one, even on this
+  // public read (a bulletin push tapped after the app sat in the background hit this).
+  // Signed out (no token): no header, a public read.
+  const token = await getValidAccessToken();
   const response = await apiRequest(url, {
     method: "GET",
     skipAuth: true,

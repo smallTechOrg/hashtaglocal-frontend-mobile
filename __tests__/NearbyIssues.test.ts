@@ -55,7 +55,7 @@ describe("getNearbyIssues", () => {
     expect(result).toHaveLength(0);
   });
 
-  it("includes issues clearly within the default 80 m radius", () => {
+  it("includes issues clearly within the default radius", () => {
     const nearby = [
       makeIssue(1, BASE_LAT + metresToLatDeg(20), BASE_LNG),  // ~20 m
       makeIssue(2, BASE_LAT + metresToLatDeg(60), BASE_LNG),  // ~60 m
@@ -65,10 +65,10 @@ describe("getNearbyIssues", () => {
     expect(result.map((i) => i.id)).toEqual([1, 2]); // sorted ascending
   });
 
-  it("excludes issues just beyond the default 80 m radius", () => {
+  it("excludes issues just beyond the default radius", () => {
     const farIssues = [
-      makeIssue(1, BASE_LAT + metresToLatDeg(90), BASE_LNG),  // ~90 m
-      makeIssue(2, BASE_LAT + metresToLatDeg(200), BASE_LNG), // ~200 m
+      makeIssue(1, BASE_LAT + metresToLatDeg(NEARBY_RADIUS_METERS + 10), BASE_LNG), // just outside
+      makeIssue(2, BASE_LAT + metresToLatDeg(NEARBY_RADIUS_METERS * 2), BASE_LNG),
     ];
     const result = getNearbyIssues(BASE_LAT, BASE_LNG, farIssues);
     expect(result).toHaveLength(0);
@@ -78,7 +78,7 @@ describe("getNearbyIssues", () => {
     const issues = [
       makeIssue(1, BASE_LAT + metresToLatDeg(10), BASE_LNG),  // ~10 m  ✓
       makeIssue(2, BASE_LAT + metresToLatDeg(50), BASE_LNG),  // ~50 m  ✓
-      makeIssue(3, BASE_LAT + metresToLatDeg(100), BASE_LNG), // ~100 m ✗
+      makeIssue(3, BASE_LAT + metresToLatDeg(NEARBY_RADIUS_METERS + 10), BASE_LNG), // ✗ just outside
       makeIssue(4, BASE_LAT + metresToLatDeg(300), BASE_LNG), // ~300 m ✗
     ];
     const result = getNearbyIssues(BASE_LAT, BASE_LNG, issues);

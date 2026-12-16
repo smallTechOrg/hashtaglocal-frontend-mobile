@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 
 import { parseNotificationData } from "@/models/NotificationData";
-import { navigateFromNotification } from "@/utils/notificationService";
+import { navigateFromNotification, onNotificationNavigate } from "@/utils/notificationService";
+import { takeBulletinOpenRequest } from "@/utils/pendingBulletin";
 
 // notificationService pulls in native Firebase / Notifee modules; only the routing is under test.
 jest.mock("@react-native-firebase/app", () => ({ getApp: jest.fn() }));
@@ -17,7 +18,7 @@ jest.mock("@react-native-firebase/messaging", () => ({
   registerDeviceForRemoteMessages: jest.fn(),
   requestPermission: jest.fn(),
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 jest.mock("@/utils/analytics", () => ({ trackNotificationOpened: jest.fn() }));
 jest.mock("@/utils/apiClient", () => ({ apiPost: jest.fn(), apiRequest: jest.fn() }));
 jest.mock("@/utils/fcmCache", () => ({
@@ -33,6 +34,7 @@ jest.mock("@/utils/notificationTray", () => ({
 }));
 
 const push = router.push as jest.Mock;
+const navigate = router.navigate as jest.Mock;
 
 // what the app does with a tapped push: parse the raw FCM data, then route it
 const route = (raw: unknown) => navigateFromNotification(parseNotificationData(raw));
@@ -40,6 +42,7 @@ const route = (raw: unknown) => navigateFromNotification(parseNotificationData(r
 describe("routing a tapped push", () => {
   beforeEach(() => {
     push.mockClear();
+    navigate.mockClear();
     jest.spyOn(console, "log").mockImplementation(() => {});
   });
 
@@ -47,28 +50,33 @@ describe("routing a tapped push", () => {
     jest.restoreAllMocks();
   });
 
-  it("opens the bulletin screen for a BULLETIN notification, passing the bulletin identity", () => {
+  it("opens the push's locality bulletin in the chat, not the last-browsed city (SMA-113)", () => {
     // the payload the backend sends for the daily bulletin push
     route({
       type: "BULLETIN",
       bulletinId: "7",
       localityId: "3",
+      hashtag: "koramangala",
       date: "2026-10-31",
       notificationLogId: "42",
     });
 
-    expect(push).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith({
-      pathname: "/bulletin",
-      // notificationLogId is analytics-only, so it is not forwarded to the screen
-      params: { bulletinId: "7", localityId: "3", date: "2026-10-31" },
+    expect(navigate).toHaveBeenCalledWith("/");
+    expect(push).not.toHaveBeenCalled();
+    // the chat takes the request from the store, so a cold start can't lose it
+    expect(takeBulletinOpenRequest()).toEqual({
+      hashtag: "koramangala",
+      localityId: "3",
+      bulletinId: "7",
     });
+    expect(takeBulletinOpenRequest()).toBeNull();
   });
 
-  it("forwards only the bulletin params that are present", () => {
+  it("still opens the bulletin from an older push without a hashtag", () => {
     route({ type: "BULLETIN", localityId: "3", date: "" });
 
-    expect(push).toHaveBeenCalledWith({ pathname: "/bulletin", params: { localityId: "3" } });
+    expect(navigate).toHaveBeenCalledWith("/");
+    expect(takeBulletinOpenRequest()).toEqual({ localityId: "3" });
   });
 
   it("still routes the existing notification types", () => {
@@ -79,7 +87,7 @@ describe("routing a tapped push", () => {
     });
 
     route({ type: "BROADCAST" });
-    expect(push).toHaveBeenLastCalledWith("/map");
+    expect(push).toHaveBeenLastCalledWith("/(tabs)/map");
 
     route({ type: "ISSUE_DETAIL", issueId: "456" });
     expect(push).toHaveBeenLastCalledWith({ pathname: "/issueDetail", params: { id: "456" } });
@@ -152,5 +160,25 @@ describe("routing a tapped push", () => {
     route(undefined);
 
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+// The chat closes its bulletin overlay on a non-bulletin tap, so the push's screen isn't opened under it.
+describe("subscribers to a tapped push", () => {
+  it("hear about it before it navigates, until they unsubscribe", () => {
+    const heard: string[] = [];
+    const push = router.push as jest.Mock;
+    push.mockClear();
+    const unsubscribe = onNotificationNavigate((data) => {
+      heard.push(data.type);
+      expect(push).not.toHaveBeenCalled(); // not yet navigated
+    });
+
+    navigateFromNotification(parseNotificationData({ type: "BROADCAST" }));
+    unsubscribe();
+    navigateFromNotification(parseNotificationData({ type: "BROADCAST" }));
+
+    expect(heard).toEqual(["BROADCAST"]);
+    expect(push).toHaveBeenCalledTimes(2);
   });
 });

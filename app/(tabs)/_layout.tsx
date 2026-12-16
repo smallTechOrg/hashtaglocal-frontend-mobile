@@ -2,6 +2,7 @@
 import HashtagHeaderTitle from '@/components/chat/HashtagHeaderTitle';
 import KarmaBadge from '@/components/KarmaBadge';
 import { useEvents } from '@/utils/EventsContext';
+import { parseUtc } from '@/utils/FormatDate';
 import { useHashtag } from '@/utils/HashtagContext';
 import { useUser } from '@/utils/UserContext';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -19,8 +20,7 @@ export default function TabsLayout() {
     const now = Date.now();
     return events.some((e) => {
       const endStr = e.end_time ?? e.start_time;
-      const utc = endStr.endsWith("Z") ? endStr : `${endStr}Z`;
-      if (new Date(utc).getTime() < now) return false;
+      if (parseUtc(endStr).getTime() < now) return false;
       if (isRoot) return true; // #india = all localities
       return e.location.locality.hashtags.some(
         (tag) => tag.toLowerCase().replace(/^#/, "") === hashtag

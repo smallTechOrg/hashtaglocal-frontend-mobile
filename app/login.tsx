@@ -44,7 +44,7 @@ export default function LoginScreen() {
       console.log("[Auth] iOS auth session succeeded, parsing callback URL");
       const queryString = result.url.split("?")[1];
       if (queryString) {
-        const params = Object.fromEntries(new URLSearchParams(queryString).entries());
+        const params = Object.fromEntries(new URLSearchParams(queryString));
         if (params.access_token) {
           router.replace({ pathname: "/auth/callback", params });
           return;

@@ -1,4 +1,4 @@
-import { BulletinQuizAttempt } from "@/api/bulletin";
+import { BulletinQuizAttempt, fetchBulletin, fetchBulletinForLocality } from "@/api/bulletin";
 import { createFeedPost } from "@/api/Feed";
 import BulletinOverlay from "@/components/bulletin/BulletinOverlay";
 import ChatBulletinCard from "@/components/chat/ChatBulletinCard";
@@ -8,12 +8,19 @@ import ChatMediaCard from "@/components/chat/ChatMediaCard";
 import CustomText from "@/components/CustomText";
 import { CreateFeedPostRequest, FeedPost } from "@/models/Feed";
 import { useHashtag } from "@/utils/HashtagContext";
+import { timeAgo } from "@/utils/FormatDate";
 import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
 } from "@/utils/LocationService";
 import { useFeed } from "@/utils/useFeed";
+import {
+  BulletinOpenRequest,
+  subscribeBulletinOpenRequest,
+  takeBulletinOpenRequest,
+} from "@/utils/pendingBulletin";
 import { trackBulletinOpened } from "@/utils/analytics";
+import { onNotificationNavigate } from "@/utils/notificationService";
 import { useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -22,6 +29,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -32,19 +40,6 @@ import {
 } from "react-native";
 
 const ACCENT = "#256d1b";
-
-/** "just now / 5m / 3h / 2d" — backend sends zone-less UTC, so append Z when missing. */
-function timeAgo(dateString?: string): string {
-  if (!dateString) return "";
-  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(dateString);
-  const date = new Date(hasZone ? dateString : `${dateString}Z`);
-  const mins = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
-}
 
 export default function ChatScreen() {
   const { user } = useUser();
@@ -82,6 +77,20 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  // Counts bulletin pushes being opened: only the newest one's fetch may open the overlay.
+  const bulletinPushSeq = useRef(0);
+  // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
+  // chat): close the overlay first, or that screen opens under it, and drop a bulletin still
+  // loading, or it pops up over that screen. A bulletin push replaces the overlay.
+  useEffect(
+    () =>
+      onNotificationNavigate((data) => {
+        if (data.type === "BULLETIN") return;
+        bulletinPushSeq.current += 1;
+        setBulletinPost(null);
+      }),
+    [],
+  );
   // Cache quiz attempts locally so reopening the overlay shows the result, not "Start Quiz".
   const attemptCache = useRef<Map<number, BulletinQuizAttempt>>(new Map());
   // Tracks which quiz IDs were completed this session so the chat card updates immediately.
@@ -103,6 +112,59 @@ export default function ChatScreen() {
       setBulletinPost(post);
     }
   }
+
+  // A bulletin push tap (SMA-113): switch to the push's locality and open its bulletin + quiz.
+  // The bulletin is fetched by locality, so it opens even when its post isn't on the first page.
+  const hashtagRef = useRef(hashtag);
+  hashtagRef.current = hashtag;
+  const openBulletinRef = useRef(openBulletin);
+  openBulletinRef.current = openBulletin;
+  useEffect(() => {
+    let mounted = true;
+    async function openFromPush(request: BulletinOpenRequest) {
+      // Two pushes tapped in quick succession: the later one wins, whichever fetch ends first.
+      const seq = ++bulletinPushSeq.current;
+      const isCurrent = () => mounted && seq === bulletinPushSeq.current;
+      const target = request.hashtag?.replace(/^#/, "").toLowerCase();
+      if (target && target !== hashtagRef.current) setHashtag(target);
+      try {
+        const bulletin = request.localityId
+          ? await fetchBulletinForLocality(request.localityId)
+          : await fetchBulletin(target ?? hashtagRef.current);
+        if (!isCurrent()) return;
+        if (!bulletin) {
+          Alert.alert("Bulletin not ready", "Today's bulletin for this area isn't out yet. Check again later.");
+          return;
+        }
+        // Pushes from today's backend carry no hashtag: take the city from the bulletin itself.
+        const bulletinTag = bulletin.hashtag?.replace(/^#/, "").toLowerCase();
+        if (!target && bulletinTag && bulletinTag !== hashtagRef.current) setHashtag(bulletinTag);
+        openBulletinRef.current({
+          id: -bulletin.id,
+          kind: "BULLETIN",
+          status: "PUBLISHED",
+          pinned: false,
+          hashtag: bulletin.hashtag,
+          bulletin_id: bulletin.id,
+          bulletin,
+        });
+      } catch (e) {
+        console.warn("[Chat] Couldn't open the bulletin from the push:", e);
+        if (!isCurrent()) return;
+        Alert.alert("Couldn't open the bulletin", "Check your connection and try again.");
+      }
+    }
+    function handle() {
+      const request = takeBulletinOpenRequest();
+      if (request) openFromPush(request);
+    }
+    handle(); // a tap that came in before this screen mounted (cold start)
+    const unsubscribe = subscribeBulletinOpenRequest(handle);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [setHashtag]);
 
   const data = useMemo(() => posts, [posts]);
 

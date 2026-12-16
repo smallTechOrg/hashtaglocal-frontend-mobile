@@ -116,7 +116,7 @@ export default function CameraCapture() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/map");
+      router.replace("/(tabs)/map");
     }
   };
 
