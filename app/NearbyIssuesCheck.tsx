@@ -5,7 +5,6 @@ import { calculateDaysActive } from "@/utils/FormatDate";
 import { ImageTraceHandle, startImageTrace } from "@/utils/imagePerf";
 import { IssueMarker, useIssues } from "@/utils/IssuesContext";
 import {
-  getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
   UserLocation,
 } from "@/utils/LocationService";
@@ -281,37 +280,35 @@ export default function NearbyIssuesCheck() {
 
   const runCheck = async (isStale: () => boolean) => {
     try {
-      // Fast path: the app already has a location from the map/feed screen — use it directly
-      let location: UserLocation | null = getBestKnownLocation();
+      // Where the user is now. getFastLocationWithProgressiveWatch reuses the app's remembered
+      // location only if it is under 40 s old, and otherwise takes a fresh GPS reading. The
+      // remembered location (getBestKnownLocation) has no age limit and is replaced only by a
+      // more accurate reading, so after the user walks somewhere else it can still point at the
+      // old spot, and the check would look for issues in the wrong place.
+      const locationFetchStart = Date.now();
+      const locationTrace = await perf().startTrace("nearby_issues_location_fetch");
+      const result = await getFastLocationWithProgressiveWatch({
+        instantLoad: true,
+        accuracyThresholdMeters: LOCATION_ACCURACY_THRESHOLD,
+        timeoutMs: 8_000,
+      });
+      const locationFetchMs = Date.now() - locationFetchStart;
+      locationTrace.putAttribute("success", String(result.success));
+      locationTrace.putMetric(`took_${LOCATION_SLOW_THRESHOLD_MS / 1_000}_seconds`, locationFetchMs > LOCATION_SLOW_THRESHOLD_MS ? 1 : 0);
+      await locationTrace.stop();
+      if (isStale()) return;
 
-      if (!location) {
-        // No cached location yet — fetch fresh (first app open, permissions just granted, etc.)
-        const locationFetchStart = Date.now();
-        const locationTrace = await perf().startTrace("nearby_issues_location_fetch");
-        const result = await getFastLocationWithProgressiveWatch({
-          instantLoad: true,
-          accuracyThresholdMeters: LOCATION_ACCURACY_THRESHOLD,
-          timeoutMs: 8_000,
-        });
-        const locationFetchMs = Date.now() - locationFetchStart;
-        locationTrace.putAttribute("success", String(result.success));
-        locationTrace.putMetric(`took_${LOCATION_SLOW_THRESHOLD_MS / 1_000}_seconds`, locationFetchMs > LOCATION_SLOW_THRESHOLD_MS ? 1 : 0);
-        await locationTrace.stop();
-        if (isStale()) return;
-
-        if (!result.success) {
-          const locErrMsg = result.error.message ?? "Unable to get your location.";
-          const crashlytics = getCrashlytics();
-          log(crashlytics, `Location fetch failed on NearbyIssuesCheck`);
-          recordCrashError(crashlytics, new Error(locErrMsg));
-          setLocationError(locErrMsg);
-          setScreenState("error");
-          return;
-        }
-
-        location = result.location;
+      if (!result.success) {
+        const locErrMsg = result.error.message ?? "Unable to get your location.";
+        const crashlytics = getCrashlytics();
+        log(crashlytics, `Location fetch failed on NearbyIssuesCheck`);
+        recordCrashError(crashlytics, new Error(locErrMsg));
+        setLocationError(locErrMsg);
+        setScreenState("error");
+        return;
       }
 
+      const location: UserLocation = result.location;
       setUserLocation(location);
 
       // Ask the server for issues around the user. The shared `issues` list is only filled by

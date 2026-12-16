@@ -12,7 +12,10 @@
 import NearbyIssuesCheck from "@/app/NearbyIssuesCheck";
 import { getIssuesByLocation } from "@/api/IssueDetail";
 import { IssueMarker } from "@/utils/IssuesContext";
-import { getBestKnownLocation } from "@/utils/LocationService";
+import {
+  getBestKnownLocation,
+  getFastLocationWithProgressiveWatch,
+} from "@/utils/LocationService";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -87,8 +90,10 @@ jest.mock("@/utils/LocationService", () => ({
 }));
 
 // ── Helpers ──────────────────────────────────────────────────
-const USER = { latitude: 12.9716, longitude: 77.5946, accuracy: 10 };
+const USER = { latitude: 12.9716, longitude: 77.5946, accuracy: 15, timestamp: 0 };
 const metresNorth = (m: number) => USER.latitude + m / 111_320;
+// An old, more accurate fix the app still remembers from 500 m away (e.g. the user's home).
+const OLD_SPOT = { latitude: metresNorth(500), longitude: USER.longitude, accuracy: 10, timestamp: 0 };
 
 function makeIssue(id: number, metresAway: number, description: string): IssueMarker {
   return {
@@ -108,7 +113,12 @@ beforeEach(() => {
   mockNav.focused = true;
   mockNav.effects.clear();
   mockMapIssues = [];
-  (getBestKnownLocation as jest.Mock).mockReturnValue(USER);
+  (getBestKnownLocation as jest.Mock).mockReturnValue(OLD_SPOT);
+  (getFastLocationWithProgressiveWatch as jest.Mock).mockResolvedValue({
+    success: true,
+    location: USER,
+    source: "gps",
+  });
 });
 
 // ── Tests ────────────────────────────────────────────────────
@@ -151,6 +161,18 @@ describe("NearbyIssuesCheck", () => {
     render(<NearbyIssuesCheck />);
 
     expect(await screen.findByText("Overflowing bin on the corner")).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("looks around where the user is now, not an old remembered location", async () => {
+    // The pothole is 20 m from the user, 520 m from the old remembered spot.
+    mockedGetIssuesByLocation.mockResolvedValue([makeIssue(4, 20, "Open manhole near the bus stop")]);
+
+    render(<NearbyIssuesCheck />);
+
+    expect(await screen.findByText("Open manhole near the bus stop")).toBeTruthy();
+    expect(mockedGetIssuesByLocation).toHaveBeenCalledWith(USER.latitude, USER.longitude);
+    expect(getBestKnownLocation).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
