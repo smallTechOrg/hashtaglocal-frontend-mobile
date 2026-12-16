@@ -146,6 +146,14 @@ export default function BulletinOverlay({
                               <CustomText style={styles.weatherPillText}>{pct(w.humidity)}</CustomText>
                             </View>
                           )}
+                          {w.avg_aqi !== null && w.avg_aqi !== undefined && (
+                            <View style={styles.weatherPill}>
+                              <MaterialIcons name="air" size={14} color="#10b981" />
+                              <CustomText style={styles.weatherPillText}>
+                                AQI {Math.round(w.avg_aqi)}
+                              </CustomText>
+                            </View>
+                          )}
                         </View>
                       </View>
                     ) : null}
