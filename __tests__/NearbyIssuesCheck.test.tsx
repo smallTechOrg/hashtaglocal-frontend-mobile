@@ -4,12 +4,16 @@
  * The check must ask the server for issues around the user. It used to read only the issues the
  * Map tab had loaded, which are empty until the Map is opened (Chat is the first tab), so the
  * check skipped straight to the camera and duplicates got reported. These tests pin that down.
+ *
+ * The screen is also a Drawer screen: it stays mounted after the user leaves, so the check must run
+ * again on every visit. It used to run once per app session, and a second visit after a "nothing
+ * nearby" first visit froze on the spinner. The repeat-visit and timeout tests cover that.
  */
 import NearbyIssuesCheck from "@/app/NearbyIssuesCheck";
 import { getIssuesByLocation } from "@/api/IssueDetail";
 import { IssueMarker } from "@/utils/IssuesContext";
 import { getBestKnownLocation } from "@/utils/LocationService";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
 
 // ── Mocks ────────────────────────────────────────────────────
 const mockReplace = jest.fn();
@@ -17,7 +21,39 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace, push: mockPush }),
 }));
-jest.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+// A fake navigator focus, so tests can leave the screen and come back to it the way the Drawer
+// does: the component stays mounted, and only its focus effects re-run.
+const mockNav = {
+  focused: true,
+  effects: new Map<() => void | (() => void), (() => void) | void>(),
+  blur() {
+    this.focused = false;
+    this.effects.forEach((cleanup, effect) => {
+      if (cleanup) cleanup();
+      this.effects.set(effect, undefined);
+    });
+  },
+  focus() {
+    this.focused = true;
+    this.effects.forEach((_cleanup, effect) => this.effects.set(effect, effect()));
+  },
+};
+jest.mock("@react-navigation/native", () => {
+  const React = require("react");
+  return {
+    useIsFocused: () => mockNav.focused,
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      React.useEffect(() => {
+        mockNav.effects.set(effect, mockNav.focused ? effect() : undefined);
+        return () => {
+          const cleanup = mockNav.effects.get(effect);
+          if (cleanup) cleanup();
+          mockNav.effects.delete(effect);
+        };
+      }, [effect]);
+    },
+  };
+});
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -69,6 +105,8 @@ const mockedGetIssuesByLocation = getIssuesByLocation as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNav.focused = true;
+  mockNav.effects.clear();
   mockMapIssues = [];
   (getBestKnownLocation as jest.Mock).mockReturnValue(USER);
 });
@@ -114,5 +152,54 @@ describe("NearbyIssuesCheck", () => {
 
     expect(await screen.findByText("Overflowing bin on the corner")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("checks again when the user comes back after a visit that found nothing nearby", async () => {
+    // First visit: nothing nearby, so the screen jumps to the camera.
+    mockedGetIssuesByLocation.mockResolvedValueOnce([]);
+    render(<NearbyIssuesCheck />);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/CameraCapture"));
+
+    // Leave and come back. The Drawer keeps the same screen mounted; it used to stay on
+    // "Checking for nearby issues…" forever here, because the check had already run once.
+    mockedGetIssuesByLocation.mockResolvedValueOnce([
+      makeIssue(3, 40, "Broken streetlight by the park"),
+    ]);
+    act(() => mockNav.blur());
+    act(() => mockNav.focus());
+
+    expect(await screen.findByText("Broken streetlight by the park")).toBeTruthy();
+    expect(mockedGetIssuesByLocation).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Checking for nearby issues…")).toBeNull();
+  });
+
+  describe("when the check takes too long", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it("stops the spinner after 20 s, still lets the user report, and ignores a late answer", async () => {
+      let answerLate: (issues: IssueMarker[]) => void = () => {};
+      mockedGetIssuesByLocation.mockReturnValue(
+        new Promise<IssueMarker[]>((resolve) => {
+          answerLate = resolve;
+        })
+      );
+
+      render(<NearbyIssuesCheck />);
+      expect(screen.getByText("Checking for nearby issues…")).toBeTruthy();
+
+      act(() => jest.advanceTimersByTime(19_999));
+      expect(screen.getByText("Checking for nearby issues…")).toBeTruthy();
+
+      act(() => jest.advanceTimersByTime(1));
+      expect(screen.getByText("Checking for nearby issues is taking too long.")).toBeTruthy();
+      expect(screen.getByText("Continue to Report New Issue")).toBeTruthy();
+
+      // The server finally answers "nothing nearby": the user must stay on the error screen,
+      // not be jumped to the camera behind their back.
+      await act(async () => answerLate([]));
+      expect(mockReplace).not.toHaveBeenCalled();
+      expect(screen.getByText("Continue to Report New Issue")).toBeTruthy();
+    });
   });
 });
