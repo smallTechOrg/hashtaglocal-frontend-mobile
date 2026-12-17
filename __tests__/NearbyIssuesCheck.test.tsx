@@ -16,7 +16,7 @@ import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
 } from "@/utils/LocationService";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 // ── Mocks ────────────────────────────────────────────────────
 const mockReplace = jest.fn();
@@ -193,6 +193,28 @@ describe("NearbyIssuesCheck", () => {
     expect(await screen.findByText("Broken streetlight by the park")).toBeTruthy();
     expect(mockedGetIssuesByLocation).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Checking for nearby issues…")).toBeNull();
+  });
+
+  it("lets the user skip the check while it is still running", async () => {
+    let answerLate: (issues: IssueMarker[]) => void = () => {};
+    mockedGetIssuesByLocation.mockReturnValue(
+      new Promise<IssueMarker[]>((resolve) => {
+        answerLate = resolve;
+      })
+    );
+
+    render(<NearbyIssuesCheck />);
+    expect(screen.getByText("Checking for nearby issues…")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Skip, report a new issue"));
+    expect(mockPush).toHaveBeenCalledWith("/CameraCapture");
+
+    // Opening the camera takes focus away from this screen. When the server answers
+    // "nothing nearby" afterwards, the old check must not open the camera a second time.
+    act(() => mockNav.blur());
+    await act(async () => answerLate([]));
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
   describe("when the check takes too long", () => {

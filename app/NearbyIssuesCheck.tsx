@@ -413,6 +413,18 @@ export default function NearbyIssuesCheck() {
         <CustomText className="mt-3 text-gray-500 text-sm">
           Checking for nearby issues…
         </CustomText>
+        {/* A way out while the check runs, so a slow network never leaves the user with nothing
+            to tap. Leaving the screen blurs it, which drops the check's late result. */}
+        <TouchableOpacity
+          style={styles.skipBtn}
+          onPress={handleReportNew}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <CustomText className="text-[#256D1B] text-sm font-semibold">
+            Skip, report a new issue
+          </CustomText>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -690,5 +702,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#256D1B",
     paddingVertical: 14,
     borderRadius: 12,
+  },
+  skipBtn: {
+    marginTop: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#256D1B",
   },
 });
