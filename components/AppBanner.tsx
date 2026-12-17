@@ -80,7 +80,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginHorizontal: 12,
     marginTop: 10,
-    marginBottom: 2,
+    // It floats over the screen, so a shadow sets it apart from what is under it.
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,

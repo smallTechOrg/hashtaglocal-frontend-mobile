@@ -12,7 +12,10 @@ import { Tabs } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-/** Tabs that show the in-app banner under their header (not the hidden Bulletin and Report). */
+/**
+ * Tabs that show the in-app banner under their header (not the hidden Bulletin and Report). The
+ * banner floats over the top of the screen, so the screen doesn't move down when it appears.
+ */
 const BANNER_TABS = new Set(['index', 'map', 'issues', 'events']);
 
 export default function TabsLayout() {
@@ -57,12 +60,17 @@ export default function TabsLayout() {
   // Tab bar order follows the order of the screens below. `index` (Chat) is the screen the app opens on.
   return (
     <Tabs
-      // The in-app banner from Ops sits under the header of the main tabs, above the screen.
+      // The in-app banner from Ops floats over the top of the main tabs, under the header.
       screenLayout={({ children, route }) =>
         BANNER_TABS.has(route.name) ? (
           <View style={{ flex: 1 }}>
-            <AppBanner />
-            <View style={{ flex: 1 }}>{children}</View>
+            {children}
+            <View
+              pointerEvents="box-none"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, elevation: 10 }}
+            >
+              <AppBanner />
+            </View>
           </View>
         ) : (
           children
