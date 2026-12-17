@@ -2,6 +2,7 @@ import { Bulletin, fetchBulletin } from "@/api/bulletin";
 import BulletinQuizSection from "@/components/bulletin/BulletinQuizSection";
 import CustomText from "@/components/CustomText";
 import { useHashtag } from "@/utils/HashtagContext";
+import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -25,6 +26,7 @@ function pct(value: number | null | undefined): string {
 
 export default function BulletinScreen() {
   const { hashtag } = useHashtag();
+  const { addEarnedKarma } = useKarma();
   const [bulletin, setBulletin] = useState<Bulletin | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -153,7 +155,13 @@ export default function BulletinScreen() {
 
       {/* ── Quiz ── */}
       {bulletin.quiz ? (
-        <BulletinQuizSection quiz={bulletin.quiz} />
+        <BulletinQuizSection
+          quiz={bulletin.quiz}
+          onAttempted={(attempt) => {
+            // The server credited this; bump the header so it matches without a profile reload.
+            if ((attempt.karma_awarded ?? 0) > 0) addEarnedKarma(attempt.karma_awarded!);
+          }}
+        />
       ) : (
         <View style={styles.noQuizCard}>
           <MaterialIcons name="quiz" size={18} color="#9aa3b0" />
