@@ -16,6 +16,7 @@ import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
 } from "@/utils/LocationService";
+import { log, recordError } from "@react-native-firebase/crashlytics";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -208,6 +209,16 @@ describe("NearbyIssuesCheck", () => {
 
     fireEvent.press(screen.getByText("Skip, report a new issue"));
     expect(mockPush).toHaveBeenCalledWith("/CameraCapture");
+
+    // The skip is counted in Crashlytics, with how long the user waited.
+    expect(log).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringMatching(/^NearbyIssuesCheck skipped by the user after \d+ ms$/)
+    );
+    expect(recordError).toHaveBeenCalledWith(
+      expect.anything(),
+      new Error("NearbyIssuesCheck skipped")
+    );
 
     // Opening the camera takes focus away from this screen. When the server answers
     // "nothing nearby" afterwards, the old check must not open the camera a second time.

@@ -224,6 +224,8 @@ export default function NearbyIssuesCheck() {
   // Track screen focus for async operations
   const isFocused = useIsFocused();
   const isFocusedRef = useRef(isFocused);
+  // When the current check started, to log how long a user waited before skipping it.
+  const checkStartedAtRef = useRef(Date.now());
 
   // Fade-in animation for content
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -250,6 +252,7 @@ export default function NearbyIssuesCheck() {
       // is dropped, so a late answer can't change the screen or jump the user to the camera.
       let stale = false;
 
+      checkStartedAtRef.current = Date.now();
       setScreenState("loading");
       setLocationError(null);
       setNearbyIssues([]);
@@ -365,6 +368,16 @@ export default function NearbyIssuesCheck() {
     router.push("/CameraCapture");
   };
 
+  // Recorded as a non-fatal, like the timeout, so Crashlytics counts how often users skip and
+  // after how long; a log() line alone only shows up next to a later crash or error.
+  const handleSkipCheck = () => {
+    const waitedMs = Date.now() - checkStartedAtRef.current;
+    const crashlytics = getCrashlytics();
+    log(crashlytics, `NearbyIssuesCheck skipped by the user after ${waitedMs} ms`);
+    recordCrashError(crashlytics, new Error("NearbyIssuesCheck skipped"));
+    handleReportNew();
+  };
+
   const handleUpdateIssue = async (issue: IssueMarker) => {
     if (updatingIssueId !== null) return;
     setUpdatingIssueId(issue.id);
@@ -417,7 +430,7 @@ export default function NearbyIssuesCheck() {
             to tap. Leaving the screen blurs it, which drops the check's late result. */}
         <TouchableOpacity
           style={styles.skipBtn}
-          onPress={handleReportNew}
+          onPress={handleSkipCheck}
           activeOpacity={0.7}
           accessibilityRole="button"
         >
