@@ -1,3 +1,4 @@
+import { getIssuesByLocation } from "@/api/IssueDetail";
 import CustomText from "@/components/CustomText";
 import { latestMedia } from "@/utils/media";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
@@ -5,7 +6,6 @@ import { calculateDaysActive } from "@/utils/FormatDate";
 import { ImageTraceHandle, startImageTrace } from "@/utils/imagePerf";
 import { IssueMarker, useIssues } from "@/utils/IssuesContext";
 import {
-  getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
   UserLocation,
 } from "@/utils/LocationService";
@@ -18,10 +18,10 @@ import {
 import { MaterialIcons } from "@expo/vector-icons";
 import { getCrashlytics, log, recordError as recordCrashError } from "@react-native-firebase/crashlytics";
 import perf from "@react-native-firebase/perf";
-import { useIsFocused } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ActivityIndicator,
@@ -39,6 +39,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // ─────────────────────────────────────────────────────────────
 const LOCATION_ACCURACY_THRESHOLD = 100; // metres — coarse accuracy is fine for nearby-issue filtering
 const LOCATION_SLOW_THRESHOLD_MS = 15_000;
+// Safety net: if the whole check (location + server request) hasn't finished by then, show the
+// error screen, which still lets the user continue to report, instead of spinning forever.
+const CHECK_TIMEOUT_MS = 20_000;
 
 const ISSUE_TYPE_COLORS: Record<string, string> = {
   pothole: "#ef4444",
@@ -222,84 +225,158 @@ export default function NearbyIssuesCheck() {
   // Track screen focus for async operations
   const isFocused = useIsFocused();
   const isFocusedRef = useRef(isFocused);
+  // When the current check started, to log how long a user waited before skipping it.
+  const checkStartedAtRef = useRef(Date.now());
 
   // Fade-in animation for content
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // ── Location + filter on mount ────────────────────────────
+  // Latest issues from the Map tab, read only as a fallback when the server request fails.
+  // A ref so the focus effect below always sees the current list, not the one from first render.
+  const issuesRef = useRef(issues);
+  useEffect(() => {
+    issuesRef.current = issues;
+  }, [issues]);
+
   useEffect(() => {
     isFocusedRef.current = isFocused;
   }, [isFocused]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        // Fast path: the app already has a location from the map/feed screen — use it directly
-        let location: UserLocation | null = getBestKnownLocation();
+  // ── Location + filter, every time the screen comes into view ──
+  // This screen is a Drawer screen: it is never unmounted when the user leaves it, so a
+  // mount-only effect ran once per app session. After a first visit that found nothing nearby
+  // (and jumped to the camera), every later visit showed that same instance still on
+  // "Checking for nearby issues…", forever. Running on focus, and resetting on blur, fixes it.
+  useFocusEffect(
+    useCallback(() => {
+      // Set when the user leaves the screen or the check times out: any result after that
+      // is dropped, so a late answer can't change the screen or jump the user to the camera.
+      let stale = false;
 
-        if (!location) {
-          // No cached location yet — fetch fresh (first app open, permissions just granted, etc.)
-          const locationFetchStart = Date.now();
-          const locationTrace = await perf().startTrace("nearby_issues_location_fetch");
-          const result = await getFastLocationWithProgressiveWatch({
-            instantLoad: true,
-            accuracyThresholdMeters: LOCATION_ACCURACY_THRESHOLD,
-            timeoutMs: 8_000,
-          });
-          const locationFetchMs = Date.now() - locationFetchStart;
-          locationTrace.putAttribute("success", String(result.success));
-          locationTrace.putMetric(`took_${LOCATION_SLOW_THRESHOLD_MS / 1_000}_seconds`, locationFetchMs > LOCATION_SLOW_THRESHOLD_MS ? 1 : 0);
-          await locationTrace.stop();
+      checkStartedAtRef.current = Date.now();
+      setScreenState("loading");
+      setLocationError(null);
+      setNearbyIssues([]);
+      setUpdatingIssueId(null);
+      fadeAnim.setValue(0);
 
-          if (!result.success) {
-            const locErrMsg = result.error.message ?? "Unable to get your location.";
-            const crashlytics = getCrashlytics();
-            log(crashlytics, `Location fetch failed on NearbyIssuesCheck`);
-            recordCrashError(crashlytics, new Error(locErrMsg));
-            setLocationError(locErrMsg);
-            setScreenState("error");
-            return;
-          }
-
-          location = result.location;
-        }
-
-        setUserLocation(location);
-
-        // Filter nearby issues from context
-        const nearby = getNearbyIssues(
-          location.latitude,
-          location.longitude,
-          issues
-        );
-
-        // No nearby issues → skip straight to camera
-        if (nearby.length === 0) {
-          router.replace("/CameraCapture");
-          return;
-        }
-
-        setNearbyIssues(nearby);
-        setScreenState("ready");
-
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }).start();
-      } catch (err: any) {
+      const timeout = setTimeout(() => {
+        stale = true;
         const crashlytics = getCrashlytics();
-        log(crashlytics, "Unexpected error on NearbyIssuesCheck location fetch");
-        recordCrashError(crashlytics, err instanceof Error ? err : new Error(String(err)));
-        setLocationError(err?.message ?? "Something went wrong.");
+        log(crashlytics, `NearbyIssuesCheck timed out after ${CHECK_TIMEOUT_MS} ms`);
+        recordCrashError(crashlytics, new Error("NearbyIssuesCheck timed out"));
+        setLocationError("Checking for nearby issues is taking too long.");
         setScreenState("error");
+      }, CHECK_TIMEOUT_MS);
+
+      runCheck(() => stale).finally(() => clearTimeout(timeout));
+
+      return () => {
+        stale = true;
+        clearTimeout(timeout);
+        // Hide the old result while the screen is in the background, so the next visit
+        // starts on the spinner instead of flashing the previous list.
+        setScreenState("loading");
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+  );
+
+  const runCheck = async (isStale: () => boolean) => {
+    try {
+      // Where the user is now. getFastLocationWithProgressiveWatch reuses the app's remembered
+      // location only if it is under 40 s old, and otherwise takes a fresh GPS reading. The
+      // remembered location (getBestKnownLocation) has no age limit and is replaced only by a
+      // more accurate reading, so after the user walks somewhere else it can still point at the
+      // old spot, and the check would look for issues in the wrong place.
+      const locationFetchStart = Date.now();
+      const locationTrace = await perf().startTrace("nearby_issues_location_fetch");
+      const result = await getFastLocationWithProgressiveWatch({
+        instantLoad: true,
+        accuracyThresholdMeters: LOCATION_ACCURACY_THRESHOLD,
+        timeoutMs: 8_000,
+      });
+      const locationFetchMs = Date.now() - locationFetchStart;
+      locationTrace.putAttribute("success", String(result.success));
+      locationTrace.putMetric(`took_${LOCATION_SLOW_THRESHOLD_MS / 1_000}_seconds`, locationFetchMs > LOCATION_SLOW_THRESHOLD_MS ? 1 : 0);
+      await locationTrace.stop();
+      if (isStale()) return;
+
+      if (!result.success) {
+        const locErrMsg = result.error.message ?? "Unable to get your location.";
+        const crashlytics = getCrashlytics();
+        log(crashlytics, `Location fetch failed on NearbyIssuesCheck`);
+        recordCrashError(crashlytics, new Error(locErrMsg));
+        setLocationError(locErrMsg);
+        setScreenState("error");
+        return;
       }
-    })();
-  }, []);
+
+      const location: UserLocation = result.location;
+      setUserLocation(location);
+
+      // Ask the server for issues around the user. The shared `issues` list is only filled by
+      // the Map tab, for the hashtag picked there: it is empty until the Map has been opened,
+      // and misses issues of other localities, so relying on it let duplicates through.
+      // Fall back to it only if the request fails (offline, server error).
+      let candidates: IssueMarker[];
+      try {
+        candidates =
+          (await getIssuesByLocation(location.latitude, location.longitude)) ?? [];
+      } catch (fetchErr) {
+        const crashlytics = getCrashlytics();
+        log(crashlytics, "Nearby issues fetch failed on NearbyIssuesCheck; using loaded issues");
+        recordCrashError(
+          crashlytics,
+          fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr))
+        );
+        candidates = issuesRef.current;
+      }
+      if (isStale()) return;
+
+      const nearby = getNearbyIssues(
+        location.latitude,
+        location.longitude,
+        candidates
+      );
+
+      // No nearby issues → skip straight to camera
+      if (nearby.length === 0) {
+        router.replace("/CameraCapture");
+        return;
+      }
+
+      setNearbyIssues(nearby);
+      setScreenState("ready");
+
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    } catch (err: any) {
+      const crashlytics = getCrashlytics();
+      log(crashlytics, "Unexpected error on NearbyIssuesCheck location fetch");
+      recordCrashError(crashlytics, err instanceof Error ? err : new Error(String(err)));
+      if (isStale()) return;
+      setLocationError(err?.message ?? "Something went wrong.");
+      setScreenState("error");
+    }
+  };
 
   // ── Navigation helpers ─────────────────────────────────────
   const handleReportNew = () => {
     router.push("/CameraCapture");
+  };
+
+  // Recorded as a non-fatal, like the timeout, so Crashlytics counts how often users skip and
+  // after how long; a log() line alone only shows up next to a later crash or error.
+  const handleSkipCheck = () => {
+    const waitedMs = Date.now() - checkStartedAtRef.current;
+    const crashlytics = getCrashlytics();
+    log(crashlytics, `NearbyIssuesCheck skipped by the user after ${waitedMs} ms`);
+    recordCrashError(crashlytics, new Error("NearbyIssuesCheck skipped"));
+    handleReportNew();
   };
 
   const handleUpdateIssue = async (issue: IssueMarker) => {
@@ -350,6 +427,18 @@ export default function NearbyIssuesCheck() {
         <CustomText className="mt-3 text-gray-500 text-sm">
           Checking for nearby issues…
         </CustomText>
+        {/* A way out while the check runs, so a slow network never leaves the user with nothing
+            to tap. Leaving the screen blurs it, which drops the check's late result. */}
+        <TouchableOpacity
+          style={styles.skipBtn}
+          onPress={handleSkipCheck}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <CustomText className="text-[#256D1B] text-sm font-semibold">
+            Skip, report a new issue
+          </CustomText>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -627,5 +716,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#256D1B",
     paddingVertical: 14,
     borderRadius: 12,
+  },
+  skipBtn: {
+    marginTop: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#256D1B",
   },
 });
