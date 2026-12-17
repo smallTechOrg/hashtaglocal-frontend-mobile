@@ -1,7 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { AppBanner as Banner, BannerKind } from "@/api/banners";
+import { BannerKind } from "@/api/banners";
 import { useAppBanner } from "@/utils/AppBannerContext";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.smalltech.hashtaglocal";
@@ -18,34 +17,24 @@ const LOOK: Record<
   ALERT: { bg: "#fef2f2", border: "#fecaca", accent: "#dc2626", icon: "error-outline" },
 };
 
-function buttonUrl(banner: Banner): string | null {
-  if (banner.button_url) return banner.button_url;
-  if (banner.kind === "UPDATE") return Platform.OS === "ios" ? APP_STORE_URL : PLAY_STORE_URL;
-  return null;
-}
+const STORE_URL = Platform.OS === "ios" ? APP_STORE_URL : PLAY_STORE_URL;
 
 /**
  * The in-app banner Ops is showing right now, under the header of the main tabs. Renders nothing
  * when there is none.
  */
 export default function AppBanner() {
-  const { current, dismiss, markSeen, markClicked } = useAppBanner();
-
-  useEffect(() => {
-    if (current) markSeen(current);
-  }, [current, markSeen]);
+  const { current, dismiss } = useAppBanner();
 
   if (!current) return null;
 
   const look = LOOK[current.kind] ?? LOOK.INFO;
-  const url = buttonUrl(current);
-  // An UPDATE banner without button text still gets a button: updating is the point.
-  const label = current.button_label || (current.kind === "UPDATE" ? "Update now" : null);
+  // Only an UPDATE banner has a button, and it always opens the store page.
+  const hasButton = current.kind === "UPDATE";
+  const label = current.button_label || "Update now";
 
   function onPress() {
-    if (!current || !url) return;
-    markClicked(current);
-    Linking.openURL(url).catch(() => {});
+    Linking.openURL(STORE_URL).catch(() => {});
   }
 
   return (
@@ -57,7 +46,7 @@ export default function AppBanner() {
       <View style={styles.body}>
         <Text style={styles.title}>{current.title}</Text>
         <Text style={styles.message}>{current.message}</Text>
-        {label && url && (
+        {hasButton && (
           <Pressable
             onPress={onPress}
             accessibilityRole="button"

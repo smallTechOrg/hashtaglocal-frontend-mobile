@@ -10,14 +10,11 @@ export interface AppBanner {
   kind: BannerKind;
   title: string;
   message: string;
+  /** Text of the button on an UPDATE banner (empty = "Update now"). Other kinds have no button. */
   button_label: string | null;
-  /** Empty on an UPDATE banner = the app's store page. */
-  button_url: string | null;
   /** False = no close button; it stays until Ops turns it off. */
   dismissible: boolean;
 }
-
-export type BannerEvent = "SEEN" | "DISMISSED" | "CLICKED";
 
 /** Public calls; the token is attached when signed in, refreshed first (the server 401s an expired one). */
 async function publicRequest(url: string, init: { method: string; body?: string }) {
@@ -50,14 +47,3 @@ export async function fetchActiveBanner(
   return json.data && typeof json.data.id === "number" ? json.data : null;
 }
 
-/** Tells Ops what the user did with a banner. Best effort: a failure is ignored. */
-export async function sendBannerEvent(bannerId: number, event: BannerEvent): Promise<void> {
-  try {
-    await publicRequest(`${API_BASE_URL}/api/v1/banners/${bannerId}/event`, {
-      method: "POST",
-      body: JSON.stringify({ event }),
-    });
-  } catch {
-    // not worth bothering the user about
-  }
-}

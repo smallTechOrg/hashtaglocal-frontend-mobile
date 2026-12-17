@@ -1,30 +1,23 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { AppBanner, fetchActiveBanner, sendBannerEvent } from "@/api/banners";
+import { AppBanner, fetchActiveBanner } from "@/api/banners";
 import { getAppVersion } from "@/utils/appVersion";
 
 /** The last banner the server sent (as a list of 0 or 1), shown at launch until the fresh one arrives. */
 const CACHE_KEY = "appBanners.cache";
 /** Ids the user closed: a closed banner stays closed. */
 const DISMISSED_KEY = "appBanners.dismissed";
-/** Ids already reported as seen, so each phone counts once per banner. */
-const SEEN_KEY = "appBanners.seen";
 
 interface AppBannerContextValue {
   /** The active banner, unless the user closed it; otherwise null. */
   current: AppBanner | null;
   dismiss: (banner: AppBanner) => void;
-  /** Call when the banner is on screen; reported once per banner. */
-  markSeen: (banner: AppBanner) => void;
-  markClicked: (banner: AppBanner) => void;
 }
 
 const AppBannerContext = createContext<AppBannerContextValue>({
   current: null,
   dismiss: () => {},
-  markSeen: () => {},
-  markClicked: () => {},
 });
 
 async function readIds(key: string): Promise<number[]> {
@@ -49,7 +42,6 @@ function writeIds(key: string, ids: number[]) {
 export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   const [banners, setBanners] = useState<AppBanner[]>([]);
   const [dismissed, setDismissed] = useState<number[]>([]);
-  const seen = useRef<number[]>([]);
   const loading = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -60,18 +52,13 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
       const fresh = active ? [active] : [];
       setBanners(fresh);
       AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).catch(() => {});
-      // Forget ids of banners that are no longer live, so the lists don't grow forever.
+      // Forget ids of banners that are no longer live, so the list doesn't grow forever.
       const live = new Set(fresh.map((b) => b.id));
       setDismissed((prev) => {
         const kept = prev.filter((id) => live.has(id));
         if (kept.length !== prev.length) writeIds(DISMISSED_KEY, kept);
         return kept;
       });
-      const keptSeen = seen.current.filter((id) => live.has(id));
-      if (keptSeen.length !== seen.current.length) {
-        seen.current = keptSeen;
-        writeIds(SEEN_KEY, keptSeen);
-      }
     } catch {
       // Offline or server trouble: keep what we have.
     } finally {
@@ -82,13 +69,11 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [cached, closedIds, seenIds] = await Promise.all([
+      const [cached, closedIds] = await Promise.all([
         AsyncStorage.getItem(CACHE_KEY).catch(() => null),
         readIds(DISMISSED_KEY),
-        readIds(SEEN_KEY),
       ]);
       if (cancelled) return;
-      seen.current = seenIds;
       setDismissed(closedIds);
       if (cached) {
         try {
@@ -118,18 +103,6 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
       writeIds(DISMISSED_KEY, next);
       return next;
     });
-    sendBannerEvent(banner.id, "DISMISSED");
-  }, []);
-
-  const markSeen = useCallback((banner: AppBanner) => {
-    if (seen.current.includes(banner.id)) return;
-    seen.current = [...seen.current, banner.id];
-    writeIds(SEEN_KEY, seen.current);
-    sendBannerEvent(banner.id, "SEEN");
-  }, []);
-
-  const markClicked = useCallback((banner: AppBanner) => {
-    sendBannerEvent(banner.id, "CLICKED");
   }, []);
 
   const current = useMemo(
@@ -139,8 +112,8 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ current, dismiss, markSeen, markClicked }),
-    [current, dismiss, markSeen, markClicked],
+    () => ({ current, dismiss }),
+    [current, dismiss],
   );
 
   return <AppBannerContext.Provider value={value}>{children}</AppBannerContext.Provider>;
