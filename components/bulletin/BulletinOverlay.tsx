@@ -4,7 +4,7 @@ import NotificationBanner from "@/components/NotificationBanner";
 import { FeedPost } from "@/models/Feed";
 import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { BulletinQuizAttempt } from "@/api/bulletin";
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, {
@@ -17,7 +17,6 @@ import Animated, {
 } from "react-native-reanimated";
 
 const ACCENT = "#256D1B";
-const QUIZ_KARMA = 5;
 
 function deg(v: number | null | undefined) {
   return v === null || v === undefined ? "—" : `${Math.round(v)}°`;
@@ -39,7 +38,7 @@ export default function BulletinOverlay({
   tabBarHeight: number;
   onAttempted?: (quizId: number, attempt: BulletinQuizAttempt) => void;
 }) {
-  const { addPendingKarma } = useKarma();
+  const { addEarnedKarma } = useKarma();
   const bulletin = post.bulletin;
   const w = bulletin?.weather;
   const startsInQuiz = () =>
@@ -74,7 +73,7 @@ export default function BulletinOverlay({
   // Karma burst animation
   const burstOpacity = useSharedValue(0);
   const burstTranslateY = useSharedValue(0);
-  const burstDeltaRef = useRef(0);
+  const [burstPoints, setBurstPoints] = useState(0);
 
   const burstStyle = useAnimatedStyle(() => ({
     opacity: burstOpacity.value,
@@ -82,8 +81,8 @@ export default function BulletinOverlay({
   }));
 
   function triggerKarmaBurst(points: number) {
-    addPendingKarma(points);
-    burstDeltaRef.current = points;
+    addEarnedKarma(points);
+    setBurstPoints(points);
     burstTranslateY.value = 0;
     burstOpacity.value = withSequence(
       withTiming(1, { duration: 150 }),
@@ -174,7 +173,8 @@ export default function BulletinOverlay({
                     onQuizStart={() => setQuizStarted(true)}
                     onAttempted={(attempt) => {
                       setQuizStarted(false);
-                      if (attempt.is_correct) triggerKarmaBurst(QUIZ_KARMA);
+                      // Only what the server credited, so the header total matches after a reload.
+                      if ((attempt.karma_awarded ?? 0) > 0) triggerKarmaBurst(attempt.karma_awarded!);
                       onAttempted?.(bulletin.quiz!.id, attempt);
                     }}
                   />
@@ -198,7 +198,7 @@ export default function BulletinOverlay({
       <Animated.View style={[styles.karmaBurst, burstStyle]} pointerEvents="none">
         <View style={styles.karmaBurstInner}>
           <MaterialIcons name="stars" size={28} color="#16a34a" />
-          <CustomText style={styles.karmaBurstText}>+{QUIZ_KARMA}</CustomText>
+          <CustomText style={styles.karmaBurstText}>+{burstPoints}</CustomText>
         </View>
       </Animated.View>
 
