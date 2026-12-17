@@ -1,10 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { AppBanner, fetchActiveBanners, sendBannerEvent } from "@/api/banners";
+import { AppBanner, fetchActiveBanner, sendBannerEvent } from "@/api/banners";
 import { getAppVersion } from "@/utils/appVersion";
 
-/** The last banners the server sent, shown at launch until the fresh ones arrive. */
+/** The last banner the server sent (as a list of 0 or 1), shown at launch until the fresh one arrives. */
 const CACHE_KEY = "appBanners.cache";
 /** Ids the user closed: a closed banner stays closed. */
 const DISMISSED_KEY = "appBanners.dismissed";
@@ -12,7 +12,7 @@ const DISMISSED_KEY = "appBanners.dismissed";
 const SEEN_KEY = "appBanners.seen";
 
 interface AppBannerContextValue {
-  /** The banner to show now (the first one the user hasn't closed), or null. */
+  /** The active banner, unless the user closed it; otherwise null. */
   current: AppBanner | null;
   dismiss: (banner: AppBanner) => void;
   /** Call when the banner is on screen; reported once per banner. */
@@ -42,8 +42,9 @@ function writeIds(key: string, ids: number[]) {
 }
 
 /**
- * Loads the in-app banners once for the whole app: at launch and whenever the app comes back to
- * the foreground. The tabs' AppBanner component reads the current one from here.
+ * Loads the in-app banner once for the whole app: at launch and whenever the app comes back to the
+ * foreground. Ops keeps only one banner active at a time. The tabs' AppBanner component reads it
+ * from here.
  */
 export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   const [banners, setBanners] = useState<AppBanner[]>([]);
@@ -55,7 +56,8 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
     if (loading.current) return;
     loading.current = true;
     try {
-      const fresh = await fetchActiveBanners(getAppVersion(), Platform.OS);
+      const active = await fetchActiveBanner(getAppVersion(), Platform.OS);
+      const fresh = active ? [active] : [];
       setBanners(fresh);
       AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).catch(() => {});
       // Forget ids of banners that are no longer live, so the lists don't grow forever.

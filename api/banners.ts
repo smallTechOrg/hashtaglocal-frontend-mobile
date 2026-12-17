@@ -30,21 +30,24 @@ async function publicRequest(url: string, init: { method: string; body?: string 
   });
 }
 
-/** Banners to show now for this app version and platform, the one to show first first. */
-export async function fetchActiveBanners(
+/**
+ * The banner to show now for this app version and platform, or null. Ops keeps only one banner
+ * active at a time.
+ */
+export async function fetchActiveBanner(
   version: string | undefined,
   platform: string,
-): Promise<AppBanner[]> {
+): Promise<AppBanner | null> {
   const params = new URLSearchParams({ platform });
   if (version) params.set("version", version);
   const response = await publicRequest(`${API_BASE_URL}/api/v1/banners/active?${params}`, {
     method: "GET",
   });
   if (!response.ok) {
-    throw new Error(`Failed to fetch banners: ${response.status}`);
+    throw new Error(`Failed to fetch the banner: ${response.status}`);
   }
   const json = await response.json();
-  return Array.isArray(json.data) ? json.data : [];
+  return json.data && typeof json.data.id === "number" ? json.data : null;
 }
 
 /** Tells Ops what the user did with a banner. Best effort: a failure is ignored. */
