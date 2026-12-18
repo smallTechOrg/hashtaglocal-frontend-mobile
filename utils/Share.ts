@@ -32,9 +32,11 @@ export const handleShare = async (issueId?: number, issueType?: string) => {
             ? `Check out this ${issueType} issue: ${shareUrl}`
             : `Check our website: ${shareUrl}`;
 
+        // The link goes only in the message. On iOS, `url` is sent as a second item next to
+        // the message, so apps like WhatsApp showed the link twice; Android ignores `url`.
+        // iOS still finds the link in the text and builds the preview from it.
         const result = await Share.share({
             message: shareMessage,
-            url: shareUrl,
             title: 'Share Issue',
         });
 
