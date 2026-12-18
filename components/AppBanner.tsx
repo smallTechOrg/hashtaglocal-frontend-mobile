@@ -29,8 +29,8 @@ export default function AppBanner() {
   if (!current) return null;
 
   const look = LOOK[current.kind] ?? LOOK.INFO;
-  // Only an UPDATE banner has a button, and it always opens the store page.
-  const hasButton = current.kind === "UPDATE";
+  // The Update button always opens the store page.
+  const hasButton = current.show_update_button;
   const label = current.button_label || "Update now";
 
   function onPress() {

@@ -10,7 +10,9 @@ export interface AppBanner {
   kind: BannerKind;
   title: string;
   message: string;
-  /** Text of the button on an UPDATE banner (empty = "Update now"). Other kinds have no button. */
+  /** True = show an Update button; it always opens the store page. */
+  show_update_button: boolean;
+  /** Text of the Update button (empty = "Update now"). */
   button_label: string | null;
   /** False = no close button; it stays until Ops turns it off. */
   dismissible: boolean;
