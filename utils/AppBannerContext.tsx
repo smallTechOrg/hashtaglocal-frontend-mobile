@@ -4,8 +4,6 @@ import { AppState, Platform } from "react-native";
 import { AppBanner, fetchActiveBanner } from "@/api/banners";
 import { getAppVersion } from "@/utils/appVersion";
 
-/** The last banner the server sent (as a list of 0 or 1), shown at launch until the fresh one arrives. */
-const CACHE_KEY = "appBanners.cache";
 /** Ids the user closed: a closed banner stays closed. */
 const DISMISSED_KEY = "appBanners.dismissed";
 
@@ -51,7 +49,6 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
       const active = await fetchActiveBanner(getAppVersion(), Platform.OS);
       const fresh = active ? [active] : [];
       setBanners(fresh);
-      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(fresh)).catch(() => {});
       // Forget ids of banners that are no longer live, so the list doesn't grow forever.
       const live = new Set(fresh.map((b) => b.id));
       setDismissed((prev) => {
@@ -60,7 +57,7 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
         return kept;
       });
     } catch {
-      // Offline or server trouble: keep what we have.
+      // Offline or server trouble: keep what we have (nothing is saved between launches).
     } finally {
       loading.current = false;
     }
@@ -69,20 +66,9 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [cached, closedIds] = await Promise.all([
-        AsyncStorage.getItem(CACHE_KEY).catch(() => null),
-        readIds(DISMISSED_KEY),
-      ]);
+      const closedIds = await readIds(DISMISSED_KEY);
       if (cancelled) return;
       setDismissed(closedIds);
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) setBanners(parsed);
-        } catch {
-          // ignore a broken cache
-        }
-      }
       refresh();
     })();
 
