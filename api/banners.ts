@@ -16,6 +16,8 @@ export interface AppBanner {
   button_label: string | null;
   /** False = no close button; it stays until Ops turns it off. */
   dismissible: boolean;
+  /** When this showing started. Turning a banner off and on again gives it a new one. */
+  starts_at?: string | null;
 }
 
 /** Public calls; the token is attached when signed in, refreshed first (the server 401s an expired one). */

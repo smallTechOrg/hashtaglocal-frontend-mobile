@@ -4,7 +4,7 @@ import { AppState, Platform } from "react-native";
 import { AppBanner, fetchActiveBanner } from "@/api/banners";
 import { getAppVersion } from "@/utils/appVersion";
 
-/** Ids the user closed: a closed banner stays closed. */
+/** Showings the user closed (banner id + start): a closed showing stays closed. */
 const DISMISSED_KEY = "appBanners.dismissed";
 
 interface AppBannerContextValue {
@@ -18,18 +18,26 @@ const AppBannerContext = createContext<AppBannerContextValue>({
   dismiss: () => {},
 });
 
-async function readIds(key: string): Promise<number[]> {
+/**
+ * One showing of a banner. Ops turning a banner off and on again gives it a new start, so a phone
+ * that closed the earlier showing shows the banner again.
+ */
+function showingKey(b: AppBanner): string {
+  return `${b.id}@${b.starts_at ?? ""}`;
+}
+
+async function readKeys(key: string): Promise<string[]> {
   try {
     const raw = await AsyncStorage.getItem(key);
-    const ids = raw ? JSON.parse(raw) : [];
-    return Array.isArray(ids) ? ids.filter((n) => typeof n === "number") : [];
+    const keys = raw ? JSON.parse(raw) : [];
+    return Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : [];
   } catch {
     return [];
   }
 }
 
-function writeIds(key: string, ids: number[]) {
-  AsyncStorage.setItem(key, JSON.stringify(ids)).catch(() => {});
+function writeKeys(key: string, keys: string[]) {
+  AsyncStorage.setItem(key, JSON.stringify(keys)).catch(() => {});
 }
 
 /**
@@ -39,7 +47,7 @@ function writeIds(key: string, ids: number[]) {
  */
 export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   const [banners, setBanners] = useState<AppBanner[]>([]);
-  const [dismissed, setDismissed] = useState<number[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const loading = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -49,11 +57,11 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
       const active = await fetchActiveBanner(getAppVersion(), Platform.OS);
       const fresh = active ? [active] : [];
       setBanners(fresh);
-      // Forget ids of banners that are no longer live, so the list doesn't grow forever.
-      const live = new Set(fresh.map((b) => b.id));
+      // Forget showings that are no longer live, so the list doesn't grow forever.
+      const live = new Set(fresh.map(showingKey));
       setDismissed((prev) => {
-        const kept = prev.filter((id) => live.has(id));
-        if (kept.length !== prev.length) writeIds(DISMISSED_KEY, kept);
+        const kept = prev.filter((k) => live.has(k));
+        if (kept.length !== prev.length) writeKeys(DISMISSED_KEY, kept);
         return kept;
       });
     } catch {
@@ -66,9 +74,9 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const closedIds = await readIds(DISMISSED_KEY);
+      const closedKeys = await readKeys(DISMISSED_KEY);
       if (cancelled) return;
-      setDismissed(closedIds);
+      setDismissed(closedKeys);
       refresh();
     })();
 
@@ -84,16 +92,17 @@ export function AppBannerProvider({ children }: { children: React.ReactNode }) {
   const dismiss = useCallback((banner: AppBanner) => {
     if (!banner.dismissible) return;
     setDismissed((prev) => {
-      if (prev.includes(banner.id)) return prev;
-      const next = [...prev, banner.id];
-      writeIds(DISMISSED_KEY, next);
+      const k = showingKey(banner);
+      if (prev.includes(k)) return prev;
+      const next = [...prev, k];
+      writeKeys(DISMISSED_KEY, next);
       return next;
     });
   }, []);
 
   const current = useMemo(
     // A banner users can't close is never in the dismissed list, even if Ops changed it later.
-    () => banners.find((b) => !b.dismissible || !dismissed.includes(b.id)) ?? null,
+    () => banners.find((b) => !b.dismissible || !dismissed.includes(showingKey(b))) ?? null,
     [banners, dismissed],
   );
 
