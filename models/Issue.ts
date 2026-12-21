@@ -16,4 +16,6 @@ export interface Issue {
   verify_count: number;
   status: string;
   rank: number;
+  /** The platform an imported issue came from (TYG or BBMP); null/absent for issues our users reported. */
+  source?: string | null;
 }
