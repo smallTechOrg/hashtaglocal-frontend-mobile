@@ -1,5 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { BannerKind } from "@/api/banners";
 import { useAppBanner } from "@/utils/AppBannerContext";
 
@@ -47,16 +47,16 @@ export default function AppBanner() {
         <Text style={styles.title}>{current.title}</Text>
         <Text style={styles.message}>{current.message}</Text>
         {hasButton && (
-          <Pressable
+          // A static style (not a function of `pressed`): NativeWind can drop the background of a
+          // function style on Android, which left the label white on white.
+          <TouchableOpacity
             onPress={onPress}
+            activeOpacity={0.85}
             accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: look.accent, opacity: pressed ? 0.85 : 1 },
-            ]}
+            style={[styles.button, { backgroundColor: look.accent }]}
           >
             <Text style={styles.buttonText}>{label}</Text>
-          </Pressable>
+          </TouchableOpacity>
         )}
       </View>
       {current.dismissible && (
