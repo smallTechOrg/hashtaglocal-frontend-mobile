@@ -1,6 +1,7 @@
 import EventCard from "@/components/EventCard";
 import { useEvents } from "@/utils/EventsContext";
 import { useHashtag } from "@/utils/HashtagContext";
+import { sortBySoonest } from "@/utils/eventOrder";
 import { calculateHaversineDistance } from "@/utils/LocationService";
 import { useMemo, useState, useEffect } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
@@ -21,7 +22,7 @@ export default function EventsScreen() {
 
   const filteredEvents = useMemo(() => {
     const now = Date.now();
-    return events.filter((e) => {
+    const upcoming = events.filter((e) => {
       const startTime = new Date(e.start_time).getTime();
       if (isNaN(startTime) || startTime < now) return false;
       if (isRoot) return true;
@@ -29,6 +30,7 @@ export default function EventsScreen() {
         (tag) => tag.toLowerCase().replace(/^#/, "") === hashtag
       );
     });
+    return sortBySoonest(upcoming);
   }, [events, hashtag, isRoot]);
 
   if (loading) {
