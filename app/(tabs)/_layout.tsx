@@ -1,5 +1,6 @@
 // app/(tabs)/_layout.tsx
 import HashtagHeaderTitle from '@/components/chat/HashtagHeaderTitle';
+import AppBanner from '@/components/AppBanner';
 import KarmaBadge from '@/components/KarmaBadge';
 import { useEvents } from '@/utils/EventsContext';
 import { parseUtc } from '@/utils/FormatDate';
@@ -9,6 +10,13 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { DrawerToggleButton } from '@react-navigation/drawer';
 import { Tabs } from 'expo-router';
 import { useMemo } from 'react';
+import { View } from 'react-native';
+
+/**
+ * Tabs that show the in-app banner under their header (not the hidden Bulletin and Report). The
+ * banner floats over the top of the screen, so the screen doesn't move down when it appears.
+ */
+const BANNER_TABS = new Set(['index', 'map', 'issues', 'events']);
 
 export default function TabsLayout() {
   const { user } = useUser();
@@ -52,6 +60,22 @@ export default function TabsLayout() {
   // Tab bar order follows the order of the screens below. `index` (Chat) is the screen the app opens on.
   return (
     <Tabs
+      // The in-app banner from Ops floats over the top of the main tabs, under the header.
+      screenLayout={({ children, route }) =>
+        BANNER_TABS.has(route.name) ? (
+          <View style={{ flex: 1 }}>
+            {children}
+            <View
+              pointerEvents="box-none"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1000, elevation: 1000 }}
+            >
+              <AppBanner />
+            </View>
+          </View>
+        ) : (
+          children
+        )
+      }
       screenOptions={{
         headerShown: true,
         // Global hashtag selector lives in the header title — shared across all tabs.

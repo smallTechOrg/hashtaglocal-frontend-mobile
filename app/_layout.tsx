@@ -8,6 +8,7 @@ import { EventsProvider } from "@/utils/EventsContext";
 import { HashtagProvider } from "@/utils/HashtagContext";
 import { IssuesProvider } from "@/utils/IssuesContext";
 import { KarmaProvider, useKarma } from "@/utils/KarmaContext";
+import { AppBannerProvider } from "@/utils/AppBannerContext";
 import {
   checkLocationPermission,
   getFastLocationWithProgressiveWatch,
@@ -484,6 +485,7 @@ export default function RootLayout() {
     <UserProvider>
       <HashtagProvider>
       <KarmaProvider>
+      <AppBannerProvider>
       <EventsProvider>
       <IssuesProvider>
         <AuthLoader>
@@ -598,6 +600,7 @@ export default function RootLayout() {
       </AuthLoader>
       </IssuesProvider>
       </EventsProvider>
+      </AppBannerProvider>
       </KarmaProvider>
       </HashtagProvider>
     </UserProvider>
