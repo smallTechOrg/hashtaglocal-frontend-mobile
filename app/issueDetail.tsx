@@ -20,8 +20,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const DISTANCE_THRESHOLD = 50; // 50 meters
-
 /** A copy of the set with the key added, or removed if it was there. */
 const toggleInSet = (set: Set<string>, key: string): Set<string> => {
     const next = new Set(set);

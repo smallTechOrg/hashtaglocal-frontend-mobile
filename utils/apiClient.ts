@@ -234,15 +234,3 @@ export async function apiPut(
     body: body ? JSON.stringify(body) : undefined,
   });
 }
-
-/**
- * Convenience method for DELETE requests
- */
-export async function apiDelete(
-  url: string,
-  options: Omit<RequestOptions, "method" | "body"> = {}
-): Promise<Response> {
-  return apiRequest(url, { ...options, method: "DELETE" });
-}
-
-
