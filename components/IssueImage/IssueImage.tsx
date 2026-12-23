@@ -1,14 +1,12 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Dimensions, Image, ImageSourcePropType, ScrollView, View } from 'react-native';
+import { Image, ImageSourcePropType, ScrollView, View } from 'react-native';
 import '../../global.css';
 import CustomText from '../CustomText';
 import EmptyImagePlaceholder from './EmptyImagePlaceholder';
 import FullScreenImageViewer from './FullScreenImageViewer';
 import ImageCarouselItem from './ImageCarouselItem';
 import PaginationDots from './PaginationDots';
-
-const SCREEN_WIDTH = Math.round(Dimensions.get('window').width);
 
 export interface MediaItem {
   url: string;

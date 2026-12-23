@@ -412,11 +412,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#374151",
   },
-  summaryDetail: {
-    fontSize: 10,
-    color: "#9ca3af",
-    marginTop: 1,
-  },
   countTab: {
     flexDirection: "row",
     alignItems: "center",

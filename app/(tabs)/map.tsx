@@ -117,7 +117,6 @@ export default function MapScreen() {
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
   const [checkingDistance, setCheckingDistance] = useState(false);
-  const [imageVisible, setImageVisible] = useState(false);
   const [showEventsOnly, setShowEventsOnly] = useState(false);
   const bottomSheetTraceRef = useRef<ImageTraceHandle | null>(null);
   const eventSheetTraceRef = useRef<ImageTraceHandle | null>(null);
@@ -276,7 +275,6 @@ export default function MapScreen() {
   // Open/close bottom sheet when issue is selected/deselected
   useEffect(() => {
     if (selectedIssue) {
-      setImageVisible(false);
       bottomSheetRef.current?.snapToIndex(0);
     } else {
       bottomSheetRef.current?.close();
@@ -877,7 +875,6 @@ export default function MapScreen() {
                     const duration = bottomSheetTraceRef.current?.stop(true, w, h) ?? -1;
                     bottomSheetTraceRef.current = null;
                     console.log(`[ImageLoad] DONE   bottomSheet-issue  id=${selectedIssue.id}  ${duration}ms  ${w}×${h}${duration < 80 ? '  (cache)' : '  (network)'}`);
-                    setImageVisible(true);
                   }}
                   onError={() => {
                     const duration = bottomSheetTraceRef.current?.stop(false) ?? -1;
@@ -1033,23 +1030,6 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 10,
   },
-  previewHeader: {
-    marginBottom: 16,
-  },
-  previewTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  locationName: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f9fafb",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-  },
   issueTypeTag: {
     paddingHorizontal: 14,
     paddingVertical: 7,
@@ -1061,23 +1041,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 6,
   },
-  dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-  },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-  },
-  voteContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f0fdf4",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
   },
   imageContainer: {
     marginBottom: 16,
@@ -1100,14 +1067,6 @@ const styles = StyleSheet.create({
   descriptionSection: {
     marginBottom: 16,
     paddingHorizontal: 4,
-  },
-  locationSection: {
-    backgroundColor: "#f9fafb",
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 20,
-    borderLeftWidth: 3,
-    borderLeftColor: "#256D1B",
   },
   actionButtonsRow: {
     flexDirection: "row",
@@ -1144,13 +1103,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 5,
-  },
-  hintContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
-    paddingVertical: 8,
   },
   reportFabContainer: {
     alignItems: "center",

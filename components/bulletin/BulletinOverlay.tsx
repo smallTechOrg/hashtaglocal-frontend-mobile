@@ -16,7 +16,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-const ACCENT = "#256D1B";
 const QUIZ_KARMA = 5;
 
 function deg(v: number | null | undefined) {
