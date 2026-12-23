@@ -18,9 +18,10 @@ const BANNER_TABS = new Set(['index', 'map', 'issues', 'events']);
 
 export default function TabsLayout() {
   const { user } = useUser();
-  const { events, loading: eventsLoading } = useEvents();
+  const { events } = useEvents();
   // The backend sends only live events for the selected hashtag, so any event means the tab shows.
-  const hasEvents = eventsLoading || events.length > 0; // keep tab visible while loading
+  // The list is emptied while a hashtag loads, so the tab appears only once its events arrive.
+  const hasEvents = events.length > 0;
 
   // Memoize options to prevent unnecessary re-renders
   const mapOptions = useMemo(() => ({

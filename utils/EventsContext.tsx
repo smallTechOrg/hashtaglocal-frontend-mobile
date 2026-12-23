@@ -20,9 +20,11 @@ export function EventsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   // Fetched again whenever the selected hashtag changes. A slower answer for a hashtag the user
-  // has already left is dropped, so it can't replace the newer list.
+  // has already left is dropped, so it can't replace the newer list. The old list is cleared first,
+  // so the map and the Events tab never show the previous hashtag's events while the new ones load.
   useEffect(() => {
     let current = true;
+    setEvents([]);
     setLoading(true);
     fetchEvents(isRoot ? undefined : hashtag)
       .catch(() => [] as Event[])
