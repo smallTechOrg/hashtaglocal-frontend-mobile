@@ -30,8 +30,15 @@ export interface EventsResponse {
   };
 }
 
-export async function fetchEvents(): Promise<Event[]> {
-  const url = `${API_BASE_URL}/api/v1/events`;
+/**
+ * Live events (not over yet), soonest first, as the backend sends them. With a hashtag, only
+ * events in that locality or one inside it; without one (or #india), every locality.
+ */
+export async function fetchEvents(hashtag?: string): Promise<Event[]> {
+  const tag = hashtag?.trim().replace(/^#/, "");
+  const url = tag
+    ? `${API_BASE_URL}/api/v1/events?hashtag=${encodeURIComponent(tag)}`
+    : `${API_BASE_URL}/api/v1/events`;
 
   const response = await apiGet(url, { skipAuth: true });
 

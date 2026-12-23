@@ -1,9 +1,8 @@
 import EventCard from "@/components/EventCard";
 import { useEvents } from "@/utils/EventsContext";
 import { useHashtag } from "@/utils/HashtagContext";
-import { sortBySoonest } from "@/utils/eventOrder";
 import { calculateHaversineDistance } from "@/utils/LocationService";
-import { useMemo, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import * as Location from "expo-location";
 
@@ -20,19 +19,8 @@ export default function EventsScreen() {
     }).catch(() => {});
   }, []);
 
-  const filteredEvents = useMemo(() => {
-    const now = Date.now();
-    const upcoming = events.filter((e) => {
-      const startTime = new Date(e.start_time).getTime();
-      if (isNaN(startTime) || startTime < now) return false;
-      if (isRoot) return true;
-      return e.location.locality.hashtags.some(
-        (tag) => tag.toLowerCase().replace(/^#/, "") === hashtag
-      );
-    });
-    return sortBySoonest(upcoming);
-  }, [events, hashtag, isRoot]);
-
+  // The backend already sends only live events for the selected hashtag,
+  // soonest first, so the list shows them exactly as received.
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-gray-50">
@@ -43,7 +31,7 @@ export default function EventsScreen() {
 
   return (
     <FlatList
-      data={filteredEvents}
+      data={events}
       keyExtractor={(item) => String(item.id)}
       renderItem={({ item }) => (
         <EventCard

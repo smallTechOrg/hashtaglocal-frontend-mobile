@@ -1,7 +1,13 @@
 import { Event, fetchEvents } from "@/api/events";
+import { useHashtag } from "@/utils/HashtagContext";
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 
 interface EventsContextType {
+  /**
+   * Live events for the selected hashtag, soonest first, exactly as the backend sends them.
+   * The backend already drops events that are over and those outside the locality, so screens
+   * show this list as it is.
+   */
   events: Event[];
   loading: boolean;
 }
@@ -9,15 +15,27 @@ interface EventsContextType {
 const EventsContext = createContext<EventsContextType | undefined>(undefined);
 
 export function EventsProvider({ children }: { children: ReactNode }) {
+  const { hashtag, isRoot } = useHashtag();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Fetched again whenever the selected hashtag changes. A slower answer for a hashtag the user
+  // has already left is dropped, so it can't replace the newer list.
   useEffect(() => {
-    fetchEvents()
-      .catch(() => [])
-      .then((data) => setEvents(data as Event[]))
-      .finally(() => setLoading(false));
-  }, []);
+    let current = true;
+    setLoading(true);
+    fetchEvents(isRoot ? undefined : hashtag)
+      .catch(() => [] as Event[])
+      .then((data) => {
+        if (current) setEvents(data);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [hashtag, isRoot]);
 
   return (
     <EventsContext.Provider value={{ events, loading }}>
