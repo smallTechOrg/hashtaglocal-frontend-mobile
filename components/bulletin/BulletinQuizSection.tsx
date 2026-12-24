@@ -86,6 +86,7 @@ export default function BulletinQuizSection({
           selected_option_index: result.selected_option_index,
           answer_option_index: result.answer_option_index,
           explanation: result.explanation,
+          karma_awarded: result.karma_awarded,
         };
         quizTimerStore.delete(quiz.id);
         const quizResult = newAttempt.selected_option_index === null ? "timed_out" : newAttempt.is_correct ? "correct" : "wrong";

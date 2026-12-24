@@ -9,6 +9,8 @@ export interface BulletinQuizAttempt {
   selected_option_index: number | null;
   answer_option_index: number;
   explanation: string | null;
+  /** Karma the server credited for this attempt (only on a fresh submit; absent on a reload). */
+  karma_awarded?: number;
 }
 
 export interface BulletinQuiz {
@@ -45,6 +47,8 @@ export interface QuizAttemptResult {
   selected_option_index: number | null;
   answer_option_index: number;
   explanation: string | null;
+  /** Karma the server credited for this attempt (5 for a correct answer, else 0). */
+  karma_awarded?: number;
 }
 
 /**

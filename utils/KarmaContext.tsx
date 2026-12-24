@@ -9,6 +9,8 @@ interface KarmaContextType {
   karma: KarmaState;
   setKarma: (earned: number, pending: number) => void;
   addPendingKarma: (points: number) => void;
+  /** Karma the server credited straight to earned (e.g. a correct quiz answer). */
+  addEarnedKarma: (points: number) => void;
   /** Latest karma delta for animation triggers — resets to 0 after consumption */
   lastDelta: number;
   clearDelta: () => void;
@@ -29,12 +31,17 @@ export function KarmaProvider({ children }: { children: ReactNode }) {
     setLastDelta(points);
   }, []);
 
+  const addEarnedKarma = useCallback((points: number) => {
+    setKarmaState((prev) => ({ ...prev, earned: prev.earned + points }));
+    setLastDelta(points);
+  }, []);
+
   const clearDelta = useCallback(() => {
     setLastDelta(0);
   }, []);
 
   return (
-    <KarmaContext.Provider value={{ karma, setKarma, addPendingKarma, lastDelta, clearDelta }}>
+    <KarmaContext.Provider value={{ karma, setKarma, addPendingKarma, addEarnedKarma, lastDelta, clearDelta }}>
       {children}
     </KarmaContext.Provider>
   );

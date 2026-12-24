@@ -1,6 +1,7 @@
 import { setAnalyticsUser, trackAuthEvent } from "@/utils/analytics";
 import { apiGet } from "@/utils/apiClient";
 import { getFastLocationWithProgressiveWatch } from "@/utils/LocationService";
+import { useKarma } from "@/utils/KarmaContext";
 import { saveTokens } from "@/utils/tokenStorage";
 import { useUser } from "@/utils/UserContext";
 import { getCrashlytics, log, recordError as recordCrashError } from "@react-native-firebase/crashlytics";
@@ -17,7 +18,8 @@ const processedTokens = new Set<string>();
 export default function AuthCallbackScreen() {
   const router = useRouter();
   const { setUser, setIsLoading } = useUser();
-  
+  const { setKarma } = useKarma();
+
   const params = useLocalSearchParams<{
     access_token?: string;
     refresh_token?: string;
@@ -85,6 +87,9 @@ export default function AuthCallbackScreen() {
           const profileData = await profileResponse.json();
           const { username, picture, user_role, hashtag, user_summary } = profileData.data.user;
           setUser({ username, picture, user_role, hashtag, user_summary });
+          // The header badge reads KarmaContext, not the user: without this a fresh login shows 0
+          // until another screen happens to reload the profile.
+          setKarma(user_summary?.karma_earned ?? 0, user_summary?.karma_pending ?? 0);
           setIsLoading(false);
         } else {
           setIsLoading(false);

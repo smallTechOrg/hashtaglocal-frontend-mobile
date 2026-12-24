@@ -272,7 +272,7 @@ function UserSummarySection({ summary }: { summary?: UserSummary }) {
 
 function CustomDrawerContent(props: DrawerContentComponentProps) {
   const { user, setUser } = useUser();
-  const { karma } = useKarma();
+  const { karma, setKarma } = useKarma();
   const router = useRouter();
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
@@ -283,6 +283,7 @@ function CustomDrawerContent(props: DrawerContentComponentProps) {
     await clearTokens();
     await clearCachedFCMToken();
     setUser(null);
+    setKarma(0, 0); // don't show this account's karma to the next person who logs in
     router.replace("/login");
   };
 

@@ -3,8 +3,6 @@ import HashtagHeaderTitle from '@/components/chat/HashtagHeaderTitle';
 import AppBanner from '@/components/AppBanner';
 import KarmaBadge from '@/components/KarmaBadge';
 import { useEvents } from '@/utils/EventsContext';
-import { parseUtc } from '@/utils/FormatDate';
-import { useHashtag } from '@/utils/HashtagContext';
 import { useUser } from '@/utils/UserContext';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DrawerToggleButton } from '@react-navigation/drawer';
@@ -20,21 +18,10 @@ const BANNER_TABS = new Set(['index', 'map', 'issues', 'events']);
 
 export default function TabsLayout() {
   const { user } = useUser();
-  const { events, loading: eventsLoading } = useEvents();
-  const { hashtag, isRoot } = useHashtag();
-
-  const hasEvents = useMemo(() => {
-    if (eventsLoading) return true; // keep tab visible while loading
-    const now = Date.now();
-    return events.some((e) => {
-      const endStr = e.end_time ?? e.start_time;
-      if (parseUtc(endStr).getTime() < now) return false;
-      if (isRoot) return true; // #india = all localities
-      return e.location.locality.hashtags.some(
-        (tag) => tag.toLowerCase().replace(/^#/, "") === hashtag
-      );
-    });
-  }, [events, eventsLoading, hashtag, isRoot]);
+  const { events } = useEvents();
+  // The backend sends only live events for the selected hashtag, so any event means the tab shows.
+  // The list is emptied while a hashtag loads, so the tab appears only once its events arrive.
+  const hasEvents = events.length > 0;
 
   // Memoize options to prevent unnecessary re-renders
   const mapOptions = useMemo(() => ({
