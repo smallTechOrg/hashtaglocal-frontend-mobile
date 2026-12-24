@@ -402,18 +402,8 @@ export default function MapScreen() {
   }, [filteredIssues, isMarkerInViewport]);
 
 
-  // All future events filtered to user's hashtag
-  const futureEvents = useMemo(() => {
-    const now = Date.now();
-    return events.filter((event) => {
-      const startTime = new Date(event.start_time).getTime();
-      if (isNaN(startTime) || startTime < now) return false;
-      if (isRoot) return true; // #india = all localities
-      return event.location.locality.hashtags.some(
-        (tag) => tag.toLowerCase().replace(/^#/, "") === hashtag
-      );
-    });
-  }, [events, hashtag, isRoot]);
+  // The backend already sends only live events for the selected hashtag.
+  const futureEvents = events;
 
   // Future events visible in the current viewport
   const visibleEventMarkers = useMemo(() => {
