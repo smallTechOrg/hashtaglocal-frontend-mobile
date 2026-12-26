@@ -4,6 +4,7 @@ import CustomText from "@/components/CustomText";
 import IssueImage from "@/components/IssueImage/IssueImage";
 import KarmaBadge from "@/components/KarmaBadge";
 import { APIResponse } from "@/models/APIResponse";
+import { issueSourceLabel } from "@/utils/issueSource";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
 import { calculateDaysActive, formatDate, formatShortDate } from "@/utils/FormatDate";
 import { newestFirst } from "@/utils/media";
@@ -331,6 +332,13 @@ const IssueDetailScreen = () => {
                         {issue.location.lat.toFixed(6)}, {issue.location.lng.toFixed(6)}
                     </CustomText>
                 </View>
+
+                {/* Where an imported issue came from (TYG requires this credit) */}
+                {issueSourceLabel(issue.source) && (
+                    <CustomText className="text-gray-500 text-sm mb-4">
+                        {issueSourceLabel(issue.source)}
+                    </CustomText>
+                )}
 
                 {/* Status - Prominent */}
                 {issue.status && (
