@@ -7,6 +7,9 @@ describe("issueSourceLabel", () => {
   it("credits BBMP Sahaaya", () => {
     expect(issueSourceLabel("BBMP")).toBe("Source: BBMP Sahaaya");
   });
+  it("credits NammaKasa", () => {
+    expect(issueSourceLabel("NAMMAKASA")).toBe("Source: NammaKasa");
+  });
   it("shows nothing for an issue our users reported", () => {
     expect(issueSourceLabel(null)).toBeNull();
     expect(issueSourceLabel(undefined)).toBeNull();
