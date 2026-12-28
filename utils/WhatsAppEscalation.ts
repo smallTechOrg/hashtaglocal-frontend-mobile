@@ -9,7 +9,8 @@ import { issueShareUrl } from "@/utils/Share";
 export const whatsAppChannel = (
   channels: EscalationChannel[] | null | undefined
 ): EscalationChannel | null =>
-  channels?.find((c) => c.platform === "WHATSAPP" && /^\d{11,15}$/.test(c.address)) ?? null;
+  // Country code and number, digits only; wa.me rejects a number that starts with 0.
+  channels?.find((c) => c.platform === "WHATSAPP" && /^[1-9]\d{10,14}$/.test(c.address)) ?? null;
 
 export interface WhatsAppReport {
   issueId: number;

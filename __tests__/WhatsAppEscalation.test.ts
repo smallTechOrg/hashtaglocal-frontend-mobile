@@ -31,6 +31,7 @@ describe('whatsAppChannel', () => {
     it('ignores a number wa.me could not open', () => {
         expect(whatsAppChannel([{ ...pune, address: '+91 96899 00002' }])).toBeNull();
         expect(whatsAppChannel([{ ...pune, address: '12345' }])).toBeNull();
+        expect(whatsAppChannel([{ ...pune, address: '09689900002' }])).toBeNull();
     });
 });
 
