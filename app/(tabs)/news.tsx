@@ -35,7 +35,7 @@ export default function NewsScreen() {
       ListEmptyComponent={
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-[15px] text-gray-500 text-center" style={{ fontFamily: "Nunito-Regular" }}>
-            {isRoot ? "Nothing you need to know right now." : `Nothing you need to know right now in #${hashtag}.`}
+            {isRoot ? "No news right now." : `No news for #${hashtag} right now.`}
           </Text>
         </View>
       }
