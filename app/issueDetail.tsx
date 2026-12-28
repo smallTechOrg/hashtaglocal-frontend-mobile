@@ -10,14 +10,15 @@ import { newestFirst } from "@/utils/media";
 import { formatLocationString } from "@/utils/ImageProcessing";
 import { handleShare } from "@/utils/Share";
 import { useUser } from "@/utils/UserContext";
-import { trackIssueDetailOpened } from "@/utils/analytics";
-import { MaterialIcons } from "@expo/vector-icons";
+import { buildWhatsAppReport, whatsAppChannel, whatsAppChatUrl } from "@/utils/WhatsAppEscalation";
+import { trackIssueDetailOpened, trackWhatsAppEscalation } from "@/utils/analytics";
+import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { getCrashlytics, log, recordError as recordCrashError } from "@react-native-firebase/crashlytics";
 import { useIsFocused } from '@react-navigation/native';
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const DISTANCE_THRESHOLD = 50; // 50 meters
@@ -268,6 +269,32 @@ const IssueDetailScreen = () => {
         }
     };
 
+    const isOpen = issue.status !== 'RESOLVED' && issue.status !== 'REJECTED';
+
+    // The city's WhatsApp complaint line, if it has one for this issue type (the backend picks it).
+    const whatsAppLine = isOpen ? whatsAppChannel(issue.escalation_channels) : null;
+
+    const escalateOnWhatsApp = async () => {
+        if (!issueId || !whatsAppLine) return;
+        trackWhatsAppEscalation(issueId, whatsAppLine.authority);
+        const message = buildWhatsAppReport({
+            issueId,
+            issueType: issue.type,
+            description: issue.description,
+            locationName: issue.location.colloquial_name || issue.location.address,
+            lat: issue.location.lat,
+            lng: issue.location.lng,
+        });
+        try {
+            await Linking.openURL(whatsAppChatUrl(whatsAppLine.address, message));
+        } catch (err) {
+            const crashlytics = getCrashlytics();
+            log(crashlytics, `WhatsApp escalation failed to open (id: ${issueId})`);
+            recordCrashError(crashlytics, err instanceof Error ? err : new Error(String(err)));
+            Alert.alert("Couldn't open WhatsApp", "Please check that WhatsApp is installed and try again.");
+        }
+    };
+
     const openPortalLink = async (url: string) => {
         try {
             await WebBrowser.openBrowserAsync(url);
@@ -289,7 +316,7 @@ const IssueDetailScreen = () => {
             </View>
 
             {/* Update Button — hidden for RESOLVED and REJECTED issues */}
-            {issue.status !== 'RESOLVED' && issue.status !== 'REJECTED' && (
+            {isOpen && (
                 <TouchableOpacity
                     onPress={handleUpdate}
                     disabled={checkingDistance}
@@ -305,6 +332,29 @@ const IssueDetailScreen = () => {
                         Update Issue
                     </CustomText>
                 </TouchableOpacity>
+            )}
+
+            {/* Escalate on WhatsApp — only in cities whose civic body takes complaints there */}
+            {whatsAppLine && (
+                <View className="bg-white mx-3 mt-3 p-4 rounded-xl shadow-md" style={{ elevation: 3 }}>
+                    <CustomText className="font-bold mb-1">Get it fixed faster</CustomText>
+                    <CustomText className="text-gray-600 text-sm mb-3">
+                        {whatsAppLine.authority} takes complaints on WhatsApp. Sending this report to them
+                        directly helps get it resolved faster. The photo link, location and details are
+                        filled in for you.
+                    </CustomText>
+                    <TouchableOpacity
+                        onPress={escalateOnWhatsApp}
+                        accessibilityRole="button"
+                        accessibilityHint={`Opens WhatsApp with this report ready to send to ${whatsAppLine.authority}`}
+                        className="flex-row items-center justify-center gap-2 bg-[#128C7E] py-3 rounded-xl"
+                    >
+                        <MaterialCommunityIcons name="whatsapp" size={22} color="#fff" />
+                        <CustomText className="text-white font-semibold">
+                            Escalate on WhatsApp
+                        </CustomText>
+                    </TouchableOpacity>
+                </View>
             )}
 
 

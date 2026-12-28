@@ -85,6 +85,10 @@ export const trackFormAbandoned = (mode: "report" | "update", step: "no_type" | 
 export const trackIssueDetailOpened = (issueId: number) =>
   track("issue_detail_opened", { issue_id: String(issueId) });
 
+/** Fired when the user taps "Escalate on WhatsApp" on the issue detail screen. */
+export const trackWhatsAppEscalation = (issueId: number, authority: string) =>
+  track("issue_whatsapp_escalated", { issue_id: String(issueId), authority });
+
 export const trackIssueReported = (issueType: string) =>
   track("issue_reported", { issue_type: issueType.toLowerCase() });
 
