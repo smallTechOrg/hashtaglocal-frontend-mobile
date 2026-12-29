@@ -88,6 +88,14 @@ async function fetchBulletinFrom(url: string): Promise<Bulletin | null> {
   return json.data ?? null;
 }
 
+/** The server refused an attempt because this user has already made one (409). */
+export class QuizAlreadyAttemptedError extends Error {
+  constructor() {
+    super("You've already answered this quiz.");
+    this.name = "QuizAlreadyAttemptedError";
+  }
+}
+
 /**
  * Submits the user's single attempt. Pass null when the 15-second timer ran out — recorded as a
  * missed, incorrect attempt. The backend rejects a second attempt with 409.
@@ -103,6 +111,7 @@ export async function submitQuizAttempt(
     { headers: { "Content-Type": "application/json" } },
   );
 
+  if (response.status === 409) throw new QuizAlreadyAttemptedError();
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(`Failed to submit attempt: ${response.status} - ${errorText}`);
