@@ -1,12 +1,12 @@
 import BulletinQuizSection, { isQuizActive } from "@/components/bulletin/BulletinQuizSection";
 import CustomText from "@/components/CustomText";
-import NotificationBanner from "@/components/NotificationBanner";
 import { FeedPost } from "@/models/Feed";
 import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useFocusEffect, useNavigation } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { BulletinQuizAttempt } from "@/api/bulletin";
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { BackHandler, Keyboard, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -25,17 +25,17 @@ function pct(v: number | null | undefined) {
   return v === null || v === undefined ? "—" : `${Math.round(v)}%`;
 }
 
+/**
+ * The bulletin and its quiz, covering the chat screen. It is a plain view inside that screen, not
+ * a Modal, so the header and the bottom tabs keep working while it is open (SMA-272).
+ */
 export default function BulletinOverlay({
   post,
   onClose,
-  headerHeight,
-  tabBarHeight,
   onAttempted,
 }: {
   post: FeedPost;
   onClose: () => void;
-  headerHeight: number;
-  tabBarHeight: number;
   onAttempted?: (quizId: number, attempt: BulletinQuizAttempt) => void;
 }) {
   const { addEarnedKarma } = useKarma();
@@ -45,9 +45,8 @@ export default function BulletinOverlay({
     bulletin?.quiz != null && !bulletin.quiz.attempt && isQuizActive(bulletin.quiz.id);
   const [quizStarted, setQuizStarted] = useState(startsInQuiz);
 
-  // A push can open another bulletin over this one. The Modal stays mounted (on iOS, closing one
-  // Modal and opening another in the same render can leave neither shown), so reset this
-  // bulletin's quiz state here, and remount the content below by its key.
+  // A push can open another bulletin over this one while the overlay stays mounted, so reset the
+  // quiz state here, and remount the content below by its key.
   const bulletinKey = bulletin?.id ?? post.id;
   const [shownKey, setShownKey] = useState(bulletinKey);
   if (shownKey !== bulletinKey) {
@@ -69,6 +68,32 @@ export default function BulletinOverlay({
       () => runOnJS(onClose)(),
     );
   }
+
+  // The compose box may still have the keyboard up.
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, [bulletinKey]);
+
+  // Android's back button closes the bulletin, only while the chat is the screen in front.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        onClose();
+        return true;
+      });
+      return () => sub.remove();
+    }, [onClose]),
+  );
+
+  // Tapping the Chat tab again goes back to the chat.
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.addListener("tabPress" as never, () => {
+        if (navigation.isFocused()) onClose();
+      }),
+    [navigation, onClose],
+  );
 
   // Karma burst animation
   const burstOpacity = useSharedValue(0);
@@ -93,106 +118,87 @@ export default function BulletinOverlay({
   }
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      onRequestClose={close}
-      statusBarTranslucent={false}
-    >
-      {/* Full-screen container — transparent at top (header shows through) */}
-      <View style={styles.modalRoot}>
-        {/* Transparent gap over navigation header — tapping it closes */}
-        <TouchableOpacity
-          style={{ height: headerHeight }}
-          onPress={close}
-          activeOpacity={1}
-        />
+    <View style={styles.root} accessibilityViewIsModal>
+      {/* Animated content panel */}
+      <Animated.View style={[styles.panel, slideStyle]}>
+        {/* Non-scrolling header row */}
+        <View style={styles.panelHeader}>
+          <TouchableOpacity onPress={close} hitSlop={16} style={styles.closeBtn}>
+            <MaterialIcons name="close" size={22} color="#5b6573" />
+          </TouchableOpacity>
+        </View>
 
-        {/* Animated content panel */}
-        <Animated.View style={[styles.panel, slideStyle]}>
-          {/* Non-scrolling header row */}
-          <View style={styles.panelHeader}>
-            <TouchableOpacity onPress={close} hitSlop={16} style={styles.closeBtn}>
-              <MaterialIcons name="close" size={22} color="#5b6573" />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            key={bulletinKey}
-            contentContainerStyle={styles.body}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {bulletin ? (
-              <>
-                {!quizStarted && (
-                  <>
-                    {w ? (
-                      <View style={styles.weatherCard}>
-                        <View style={styles.weatherRow}>
-                          <MaterialIcons name="wb-sunny" size={26} color="#f59e0b" />
-                          <CustomText style={styles.weatherTemp}>
-                            {deg(w.max_temp)} / {deg(w.min_temp)}
-                          </CustomText>
-                          <View style={styles.weatherPill}>
-                            <MaterialIcons name="umbrella" size={14} color="#6366f1" />
-                            <CustomText style={styles.weatherPillText}>{pct(w.rain_probability)}</CustomText>
-                          </View>
-                          {w.humidity !== null && w.humidity !== undefined && (
-                            <View style={styles.weatherPill}>
-                              <MaterialIcons name="water-drop" size={13} color="#0ea5e9" />
-                              <CustomText style={styles.weatherPillText}>{pct(w.humidity)}</CustomText>
-                            </View>
-                          )}
-                          {w.avg_aqi !== null && w.avg_aqi !== undefined && (
-                            <View
-                              style={styles.weatherPill}
-                              accessible
-                              accessibilityLabel={`AQI ${Math.round(w.avg_aqi)}`}
-                            >
-                              <MaterialIcons name="air" size={14} color="#10b981" />
-                              <CustomText style={styles.weatherPillText}>
-                                {Math.round(w.avg_aqi)}
-                              </CustomText>
-                            </View>
-                          )}
+        <ScrollView
+          key={bulletinKey}
+          contentContainerStyle={styles.body}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {bulletin ? (
+            <>
+              {!quizStarted && (
+                <>
+                  {w ? (
+                    <View style={styles.weatherCard}>
+                      <View style={styles.weatherRow}>
+                        <MaterialIcons name="wb-sunny" size={26} color="#f59e0b" />
+                        <CustomText style={styles.weatherTemp}>
+                          {deg(w.max_temp)} / {deg(w.min_temp)}
+                        </CustomText>
+                        <View style={styles.weatherPill}>
+                          <MaterialIcons name="umbrella" size={14} color="#6366f1" />
+                          <CustomText style={styles.weatherPillText}>{pct(w.rain_probability)}</CustomText>
                         </View>
+                        {w.humidity !== null && w.humidity !== undefined && (
+                          <View style={styles.weatherPill}>
+                            <MaterialIcons name="water-drop" size={13} color="#0ea5e9" />
+                            <CustomText style={styles.weatherPillText}>{pct(w.humidity)}</CustomText>
+                          </View>
+                        )}
+                        {w.avg_aqi !== null && w.avg_aqi !== undefined && (
+                          <View
+                            style={styles.weatherPill}
+                            accessible
+                            accessibilityLabel={`AQI ${Math.round(w.avg_aqi)}`}
+                          >
+                            <MaterialIcons name="air" size={14} color="#10b981" />
+                            <CustomText style={styles.weatherPillText}>
+                              {Math.round(w.avg_aqi)}
+                            </CustomText>
+                          </View>
+                        )}
                       </View>
-                    ) : null}
+                    </View>
+                  ) : null}
 
-                    {bulletin.summary ? (
-                      <CustomText style={styles.summary}>{bulletin.summary}</CustomText>
-                    ) : null}
-                  </>
-                )}
+                  {bulletin.summary ? (
+                    <CustomText style={styles.summary}>{bulletin.summary}</CustomText>
+                  ) : null}
+                </>
+              )}
 
-                {bulletin.quiz ? (
-                  <BulletinQuizSection
-                    quiz={bulletin.quiz}
-                    onQuizStart={() => setQuizStarted(true)}
-                    onAttempted={(attempt) => {
-                      setQuizStarted(false);
-                      // Only what the server credited, so the header total matches after a reload.
-                      if ((attempt.karma_awarded ?? 0) > 0) triggerKarmaBurst(attempt.karma_awarded!);
-                      onAttempted?.(bulletin.quiz!.id, attempt);
-                    }}
-                  />
-                ) : (
-                  !quizStarted && (
-                    <CustomText style={styles.noQuiz}>No quiz scheduled for today.</CustomText>
-                  )
-                )}
-              </>
-            ) : (
-              post.text ? <CustomText style={styles.summary}>{post.text}</CustomText> : null
-            )}
-          </ScrollView>
-        </Animated.View>
-
-        {/* Transparent strip at bottom so tab bar shows through */}
-        <View style={{ height: tabBarHeight }} />
-      </View>
+              {bulletin.quiz ? (
+                <BulletinQuizSection
+                  quiz={bulletin.quiz}
+                  onQuizStart={() => setQuizStarted(true)}
+                  onAttempted={(attempt) => {
+                    setQuizStarted(false);
+                    // Only what the server credited, so the header total matches after a reload.
+                    if ((attempt.karma_awarded ?? 0) > 0) triggerKarmaBurst(attempt.karma_awarded!);
+                    onAttempted?.(bulletin.quiz!.id, attempt);
+                  }}
+                />
+              ) : (
+                !quizStarted && (
+                  <CustomText style={styles.noQuiz}>No quiz scheduled for today.</CustomText>
+                )
+              )}
+            </>
+          ) : (
+            post.text ? <CustomText style={styles.summary}>{post.text}</CustomText> : null
+          )}
+        </ScrollView>
+      </Animated.View>
 
       {/* Karma burst */}
       <Animated.View style={[styles.karmaBurst, burstStyle]} pointerEvents="none">
@@ -201,18 +207,14 @@ export default function BulletinOverlay({
           <CustomText style={styles.karmaBurstText}>+{burstPoints}</CustomText>
         </View>
       </Animated.View>
-
-      {/* Android draws this Modal over the app's root banner, cutting off a push banner that
-          arrives while the bulletin is open: show it in here instead. */}
-      <NotificationBanner />
-    </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    backgroundColor: "transparent",
+  root: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: "hidden",
   },
   panel: {
     flex: 1,

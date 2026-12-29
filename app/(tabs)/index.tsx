@@ -23,7 +23,6 @@ import { trackBulletinOpened } from "@/utils/analytics";
 import { onNotificationNavigate } from "@/utils/notificationService";
 import { useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +44,6 @@ export default function ChatScreen() {
   const { user } = useUser();
   const loggedIn = Boolean(user);
   const headerHeight = useHeaderHeight();
-  const tabBarHeight = useBottomTabBarHeight();
 
   // The selected hashtag is global (header dropdown) — shared across all tabs.
   const { hashtag, isRoot, setHashtag } = useHashtag();
@@ -77,6 +75,16 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  const closeBulletin = useCallback(() => setBulletinPost(null), []);
+  // The header stays usable over the bulletin: choosing another locality closes it.
+  const shownHashtag = useRef(hashtag);
+  useEffect(() => {
+    if (shownHashtag.current === hashtag) return;
+    shownHashtag.current = hashtag;
+    setBulletinPost((open) =>
+      open?.hashtag?.replace(/^#/, "").toLowerCase() === hashtag ? open : null,
+    );
+  }, [hashtag]);
   // Counts bulletin pushes being opened: only the newest one's fetch may open the overlay.
   const bulletinPushSeq = useRef(0);
   // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
@@ -307,9 +315,7 @@ export default function ChatScreen() {
       {bulletinPost && (
         <BulletinOverlay
           post={bulletinPost}
-          onClose={() => setBulletinPost(null)}
-          headerHeight={headerHeight}
-          tabBarHeight={tabBarHeight}
+          onClose={closeBulletin}
           onAttempted={(quizId, attempt) => {
             attemptCache.current.set(quizId, attempt);
             setAttemptedQuizIds((prev) => new Set(prev).add(quizId));
