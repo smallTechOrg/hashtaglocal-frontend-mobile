@@ -48,7 +48,7 @@ export default function HashtagPicker({
 
   // Resolve "near you" from the best-known / fresh location when opened.
   useEffect(() => {
-    if (!visible || nearby) return;
+    if (!visible) return;
     let cancelled = false;
     (async () => {
       let loc = getBestKnownLocation();
@@ -63,7 +63,7 @@ export default function HashtagPicker({
     return () => {
       cancelled = true;
     };
-  }, [visible, nearby]);
+  }, [visible]);
 
   const nameFor = (h: string) =>
     localities.find((l) => l.hashtag === h)?.name;
