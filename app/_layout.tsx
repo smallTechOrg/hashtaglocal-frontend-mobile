@@ -5,6 +5,7 @@ import "@/global.css";
 import { clearAnalyticsUser, trackLogout } from "@/utils/analytics";
 import { apiGet } from "@/utils/apiClient";
 import { EventsProvider } from "@/utils/EventsContext";
+import { NewsProvider } from "@/utils/NewsContext";
 import { HashtagProvider } from "@/utils/HashtagContext";
 import { IssuesProvider } from "@/utils/IssuesContext";
 import { KarmaProvider, useKarma } from "@/utils/KarmaContext";
@@ -488,6 +489,7 @@ export default function RootLayout() {
       <KarmaProvider>
       <AppBannerProvider>
       <EventsProvider>
+      <NewsProvider>
       <IssuesProvider>
         <AuthLoader>
           <NavigationContainer>
@@ -600,6 +602,7 @@ export default function RootLayout() {
         </NavigationContainer>
       </AuthLoader>
       </IssuesProvider>
+      </NewsProvider>
       </EventsProvider>
       </AppBannerProvider>
       </KarmaProvider>

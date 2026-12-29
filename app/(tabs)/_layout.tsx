@@ -3,6 +3,7 @@ import HashtagHeaderTitle from '@/components/chat/HashtagHeaderTitle';
 import AppBanner from '@/components/AppBanner';
 import KarmaBadge from '@/components/KarmaBadge';
 import { useEvents } from '@/utils/EventsContext';
+import { useNews } from '@/utils/NewsContext';
 import { useUser } from '@/utils/UserContext';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DrawerToggleButton } from '@react-navigation/drawer';
@@ -14,7 +15,7 @@ import { View } from 'react-native';
  * Tabs that show the in-app banner under their header (not the hidden Bulletin and Report). The
  * banner floats over the top of the screen, so the screen doesn't move down when it appears.
  */
-const BANNER_TABS = new Set(['index', 'map', 'issues', 'events']);
+const BANNER_TABS = new Set(['index', 'map', 'issues', 'events', 'news']);
 
 export default function TabsLayout() {
   const { user } = useUser();
@@ -22,6 +23,9 @@ export default function TabsLayout() {
   // The backend sends only live events for the selected hashtag, so any event means the tab shows.
   // The list is emptied while a hashtag loads, so the tab appears only once its events arrive.
   const hasEvents = events.length > 0;
+  // The News tab follows the same rule.
+  const { news } = useNews();
+  const hasNews = news.length > 0;
 
   // Memoize options to prevent unnecessary re-renders
   const mapOptions = useMemo(() => ({
@@ -142,6 +146,23 @@ export default function TabsLayout() {
               size={24}
             />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="news"
+        options={{
+          href: hasNews ? undefined : null,
+          title: 'News',
+          headerTitleStyle: {
+            fontFamily: "Nunito-Regular",
+          },
+          headerLeft: () => <DrawerToggleButton />,
+          headerRight: () => <KarmaBadge />,
+          tabBarLabel: 'News',
+          tabBarLabelStyle: {
+            fontFamily: "Nunito-Regular",
+          },
+          tabBarIcon: ({ color }) => <MaterialIcons name="newspaper" color={color} size={24} />,
         }}
       />
       <Tabs.Screen
