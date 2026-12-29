@@ -4,7 +4,7 @@ import CustomText from "@/components/CustomText";
 import IssueImage from "@/components/IssueImage/IssueImage";
 import KarmaBadge from "@/components/KarmaBadge";
 import { APIResponse } from "@/models/APIResponse";
-import { issueSourceLabel } from "@/utils/issueSource";
+import { issueSourceCredit } from "@/utils/issueSource";
 import { ensureUserIsNearIssue } from "@/utils/DistanceCheck";
 import { calculateDaysActive, formatDate, formatShortDate } from "@/utils/FormatDate";
 import { newestFirst } from "@/utils/media";
@@ -18,7 +18,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const DISTANCE_THRESHOLD = 50; // 50 meters
@@ -196,12 +196,15 @@ const IssueDetailScreen = () => {
     const reportIndex = sortedMedia.length - 1;
 
     // Process media items for the slideshow (with username, description, timestamp, profile_photo per image)
+    // An imported issue has no reporter of ours: its first photo is credited to the platform.
+    const sourceCredit = issueSourceCredit(issue);
+    const reporterName = issue.user?.username || sourceCredit?.name || undefined;
     const mediaItems = sortedMedia.map((media, index) => ({
         url: media.url,
         url_thumbnail: media.url_thumbnail,
         description: media.description || (index === reportIndex ? issue.description : undefined),
-        username: media.username || (index === reportIndex ? issue.user.username : undefined),
-        profile_photo: media.profile_photo || (index === reportIndex ? issue.user.profile_photo : undefined),
+        username: media.username || (index === reportIndex ? reporterName : undefined),
+        profile_photo: media.profile_photo || (index === reportIndex ? issue.user?.profile_photo || undefined : undefined),
         created_at: media.created_at ? formatDate(media.created_at) : undefined,
         days_active: media.created_at ? calculateDaysActive(media.created_at) : undefined,
     }));
@@ -333,10 +336,35 @@ const IssueDetailScreen = () => {
                     </CustomText>
                 </View>
 
-                {/* Where an imported issue came from (TYG requires this credit) */}
-                {issueSourceLabel(issue.source) && (
+                {/* Where an imported issue came from (TYG's CC BY licence requires this credit) */}
+                {sourceCredit && (
                     <CustomText className="text-gray-500 text-sm mb-4">
-                        {issueSourceLabel(issue.source)}
+                        Source:{" "}
+                        {sourceCredit.url ? (
+                            <CustomText
+                                className="text-gray-500 text-sm underline"
+                                onPress={() => Linking.openURL(sourceCredit.url!)}
+                            >
+                                {sourceCredit.name}
+                            </CustomText>
+                        ) : (
+                            sourceCredit.name
+                        )}
+                        {sourceCredit.licence && (
+                            <>
+                                {" · "}
+                                {sourceCredit.licence_url ? (
+                                    <CustomText
+                                        className="text-gray-500 text-sm underline"
+                                        onPress={() => Linking.openURL(sourceCredit.licence_url!)}
+                                    >
+                                        {sourceCredit.licence}
+                                    </CustomText>
+                                ) : (
+                                    sourceCredit.licence
+                                )}
+                            </>
+                        )}
                     </CustomText>
                 )}
 
@@ -617,7 +645,7 @@ const IssueDetailScreen = () => {
             )}
 
             {/* Delete Button - visible to original reporter or admins */}
-            {(user?.username === issue.user.username || user?.user_role === "ADMIN") && (
+            {((!!issue.user?.username && user?.username === issue.user.username) || user?.user_role === "ADMIN") && (
                 <TouchableOpacity
                     onPress={handleDelete}
                     disabled={isDeleting}
