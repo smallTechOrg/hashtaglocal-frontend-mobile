@@ -46,6 +46,9 @@ export async function fetchNews(hashtag?: string): Promise<NewsStory[]> {
     throw new Error(`Failed to fetch news: ${response.status} - ${errorText}`);
   }
 
-  const data: NewsResponse = await response.json();
+  const data: NewsResponse | null = await response.json();
+  if (!Array.isArray(data?.data?.news)) {
+    throw new Error("Failed to fetch news: the answer has no list");
+  }
   return data.data.news;
 }

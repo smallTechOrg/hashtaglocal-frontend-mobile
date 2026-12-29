@@ -4,7 +4,7 @@ import { formatDateRange, formatPlainDate } from "@/utils/PlainDate";
 import { NewsProvider, useNews } from "@/utils/NewsContext";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as WebBrowser from "expo-web-browser";
-import { Text } from "react-native";
+import { AppState, AppStateStatus, Text } from "react-native";
 
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("@expo/vector-icons", () => ({ MaterialIcons: () => null }));
@@ -59,8 +59,9 @@ describe("NewsCard", () => {
 
 describe("NewsProvider", () => {
   const Probe = () => {
-    const { news, loading } = useNews();
-    return <Text>{loading ? "loading" : news.map((n) => n.headline).join("|") || "none"}</Text>;
+    const { news, loading, failed } = useNews();
+    const empty = failed ? "failed" : "none";
+    return <Text>{loading ? "loading" : news.map((n) => n.headline).join("|") || empty}</Text>;
   };
   const tree = () => (
     <NewsProvider>
@@ -90,10 +91,62 @@ describe("NewsProvider", () => {
     expect(screen.getByText("Mysuru story")).toBeTruthy();
   });
 
-  it("is empty when the news cannot be loaded", async () => {
-    mockFetchNews.mockRejectedValue(new Error("offline"));
-    render(tree());
-    await waitFor(() => expect(screen.getByText("none")).toBeTruthy());
+  it("says when the news did not load, and tries again by itself", async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetchNews.mockRejectedValueOnce(new Error("offline")).mockResolvedValue([story]);
+      render(tree());
+      await act(async () => {});
+      expect(screen.getByText("failed")).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(30_000));
+      expect(screen.getByText(story.headline)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(120_000));
+      expect(mockFetchNews).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  describe("when the app comes back", () => {
+    let change: (state: AppStateStatus) => void;
+    let now: jest.SpyInstance;
+
+    beforeEach(() => {
+      now = jest.spyOn(Date, "now").mockReturnValue(0);
+      jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+        change = listener;
+        return { remove: jest.fn() };
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const away = async (ms: number) => {
+      await act(async () => change("background"));
+      now.mockReturnValue(Date.now() + ms);
+      await act(async () => change("active"));
+    };
+
+    it("loads the news again after a minute away, without a spinner", async () => {
+      mockFetchNews.mockResolvedValueOnce([story]);
+      render(tree());
+      await act(async () => {});
+      await away(59_000);
+      expect(mockFetchNews).toHaveBeenCalledTimes(1);
+      let answer: (s: NewsStory[]) => void = () => {};
+      mockFetchNews.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      await away(60_000);
+      expect(screen.getByText(story.headline)).toBeTruthy();
+      await act(async () => answer([{ ...story, headline: "Loop open again" }]));
+      expect(screen.getByText("Loop open again")).toBeTruthy();
+    });
+
+    it("keeps the stories when that fails", async () => {
+      mockFetchNews.mockResolvedValueOnce([story]).mockRejectedValue(new Error("offline"));
+      render(tree());
+      await act(async () => {});
+      await away(60_000);
+      expect(screen.getByText(story.headline)).toBeTruthy();
+    });
   });
 });
 

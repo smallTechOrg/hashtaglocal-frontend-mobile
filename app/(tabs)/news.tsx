@@ -1,10 +1,10 @@
 import NewsCard from "@/components/NewsCard";
 import { useHashtag } from "@/utils/HashtagContext";
 import { useNews } from "@/utils/NewsContext";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from "react-native";
 
 export default function NewsScreen() {
-  const { news, loading } = useNews();
+  const { news, loading, failed, reload } = useNews();
   const { hashtag, isRoot } = useHashtag();
 
   if (loading) {
@@ -35,8 +35,19 @@ export default function NewsScreen() {
       ListEmptyComponent={
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-[15px] text-gray-500 text-center" style={{ fontFamily: "Nunito-Regular" }}>
-            {isRoot ? "No news right now." : `No news for #${hashtag} right now.`}
+            {failed
+              ? "The news did not load."
+              : isRoot
+                ? "No news right now."
+                : `No news for #${hashtag} right now.`}
           </Text>
+          {failed && (
+            <TouchableOpacity onPress={reload} accessibilityRole="button" className="mt-3 px-4 py-2">
+              <Text className="text-[15px] text-[#256D1B]" style={{ fontFamily: "Nunito_700Bold" }}>
+                Try again
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       }
     />
