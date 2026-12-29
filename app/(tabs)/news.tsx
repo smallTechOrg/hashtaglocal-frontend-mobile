@@ -24,7 +24,7 @@ export default function NewsScreen() {
       className="bg-gray-50"
       ListHeaderComponent={
         <View className="px-4 pb-2">
-          <Text className="text-[22px] text-gray-900" style={{ fontFamily: "Nunito-Bold" }}>
+          <Text className="text-[22px] text-gray-900" style={{ fontFamily: "Nunito_700Bold" }}>
             News
           </Text>
           <Text className="text-sm text-gray-400" style={{ fontFamily: "Nunito-Regular" }}>
