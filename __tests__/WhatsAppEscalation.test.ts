@@ -32,6 +32,10 @@ describe('whatsAppChannel', () => {
         expect(whatsAppChannel([{ ...pune, address: '+91 96899 00002' }])).toBeNull();
         expect(whatsAppChannel([{ ...pune, address: '12345' }])).toBeNull();
         expect(whatsAppChannel([{ ...pune, address: '09689900002' }])).toBeNull();
+        // Only Indian mobile numbers: not toll-free (wa.me reads 1800… as a US number), not abroad.
+        expect(whatsAppChannel([{ ...pune, address: '18001234567' }])).toBeNull();
+        expect(whatsAppChannel([{ ...pune, address: '447911123456' }])).toBeNull();
+        expect(whatsAppChannel([{ ...pune, address: '912222660000' }])).toBeNull();
     });
 });
 

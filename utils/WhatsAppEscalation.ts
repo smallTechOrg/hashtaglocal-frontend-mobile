@@ -3,14 +3,14 @@ import { EscalationChannel } from "@/models/Issue";
 import { issueShareUrl } from "@/utils/Share";
 
 /**
- * The issue city's WhatsApp complaint line, or null when it has none for this issue type.
- * The backend chooses it (by city and issue type); Ops edits the numbers on the Ops Dashboard.
+ * The issue locality's WhatsApp complaint line, or null when it has none for this issue type.
+ * The backend chooses it (by #locality and issue type); Ops edits the numbers on the Ops Dashboard.
  */
 export const whatsAppChannel = (
   channels: EscalationChannel[] | null | undefined
 ): EscalationChannel | null =>
-  // Country code and number, digits only; wa.me rejects a number that starts with 0.
-  channels?.find((c) => c.platform === "WHATSAPP" && /^[1-9]\d{10,14}$/.test(c.address)) ?? null;
+  // An Indian mobile number as wa.me wants it: 91, then 10 digits starting with 6 to 9.
+  channels?.find((c) => c.platform === "WHATSAPP" && /^91[6-9]\d{9}$/.test(c.address)) ?? null;
 
 export interface WhatsAppReport {
   issueId: number;
