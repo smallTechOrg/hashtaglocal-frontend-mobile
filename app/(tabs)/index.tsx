@@ -1,6 +1,7 @@
-import { BulletinQuizAttempt, fetchBulletin, fetchBulletinForLocality } from "@/api/bulletin";
+import { fetchBulletin, fetchBulletinForLocality } from "@/api/bulletin";
 import { createFeedPost } from "@/api/Feed";
 import BulletinOverlay from "@/components/bulletin/BulletinOverlay";
+import { isQuizActive } from "@/components/bulletin/BulletinQuizSection";
 import ChatBulletinCard from "@/components/chat/ChatBulletinCard";
 import ChatIssueRefCard from "@/components/chat/ChatIssueRefCard";
 import ChatLinkCard from "@/components/chat/ChatLinkCard";
@@ -13,7 +14,9 @@ import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
 } from "@/utils/LocationService";
+import { loadLatestBulletin } from "@/utils/latestBulletin";
 import { useFeed } from "@/utils/useFeed";
+import { useQuizAttempts } from "@/utils/useQuizAttempts";
 import {
   BulletinOpenRequest,
   subscribeBulletinOpenRequest,
@@ -91,26 +94,60 @@ export default function ChatScreen() {
       }),
     [],
   );
-  // Cache quiz attempts locally so reopening the overlay shows the result, not "Start Quiz".
-  const attemptCache = useRef<Map<number, BulletinQuizAttempt>>(new Map());
-  // Tracks which quiz IDs were completed this session so the chat card updates immediately.
-  const [attemptedQuizIds, setAttemptedQuizIds] = useState<Set<number>>(new Set());
+  // Attempts learned since the feed loaded, so the card and the overlay don't offer a quiz twice.
+  const { attempts, answered, remember, markAnswered } = useQuizAttempts(user?.username);
+  // The quiz whose attempt is being looked up: it isn't offered until we know.
+  const [checkingQuizId, setCheckingQuizId] = useState<number | null>(null);
+  // Counts lookups: only the newest one may finish, so a double tap or a close drops older ones.
+  const checkSeq = useRef(0);
 
-  function openBulletin(post: FeedPost) {
+  function closeBulletin() {
+    checkSeq.current += 1;
+    setCheckingQuizId(null);
+    setBulletinPost(null);
+  }
+
+  // The feed holds the previous account's attempts: load it again for the new one.
+  const feedUser = useRef(user?.username);
+  useEffect(() => {
+    if (feedUser.current === user?.username) return;
+    feedUser.current = user?.username;
+    checkSeq.current += 1;
+    setCheckingQuizId(null);
+    setBulletinPost(null);
+    reload();
+  }, [user?.username, reload]);
+
+  function withAttempt(post: FeedPost): FeedPost {
+    const quiz = post.bulletin?.quiz;
+    const known = quiz ? attempts.get(quiz.id) : undefined;
+    if (!post.bulletin || !quiz || !known) return post;
+    return { ...post, bulletin: { ...post.bulletin, quiz: { ...quiz, attempt: known } } };
+  }
+
+  async function openBulletin(post: FeedPost) {
+    const seq = ++checkSeq.current;
     if (post.bulletin_id != null) trackBulletinOpened(post.bulletin_id);
-    const quizId = post.bulletin?.quiz?.id;
-    const cached = quizId != null ? attemptCache.current.get(quizId) : undefined;
-    if (cached && post.bulletin?.quiz) {
-      setBulletinPost({
-        ...post,
-        bulletin: {
-          ...post.bulletin,
-          quiz: { ...post.bulletin.quiz, attempt: cached },
-        },
-      });
-    } else {
-      setBulletinPost(post);
+    const shown = withAttempt(post);
+    const quiz = shown.bulletin?.quiz;
+    setBulletinPost(shown);
+    setCheckingQuizId(null);
+    if (!quiz) return;
+    if (quiz.attempt) {
+      remember(quiz.id, quiz.attempt);
+      return;
     }
+    // A push's bulletin was fetched a moment ago; a feed card may be hours old.
+    // Not while its timer is running: the lookup would hide the question and eat into the time.
+    if (!loggedIn || post.id <= 0 || isQuizActive(quiz.id)) return;
+    setCheckingQuizId(quiz.id);
+    const latest = await loadLatestBulletin(post);
+    if (seq !== checkSeq.current) return; // a newer open, a close or an account switch replaced it
+    setCheckingQuizId(null);
+    if (!latest?.quiz?.attempt) return;
+    remember(latest.quiz.id, latest.quiz.attempt);
+    // Only if this bulletin is still the one open.
+    setBulletinPost((open) => (open?.id === post.id ? { ...post, bulletin: latest } : open));
   }
 
   // A bulletin push tap (SMA-113): switch to the push's locality and open its bulletin + quiz.
@@ -231,33 +268,20 @@ export default function ChatScreen() {
             inverted
             data={data}
             keyExtractor={(p) => String(p.id)}
-            renderItem={({ item }) => (
-              <ChatRow
-                post={item}
-                showTag={isRoot}
-                onOpenBulletin={openBulletin}
-                quizAttempted={
-                  item.kind === "BULLETIN" &&
-                  item.bulletin?.quiz != null &&
-                  (!!item.bulletin.quiz.attempt || attemptedQuizIds.has(item.bulletin.quiz.id))
-                }
-                quizCorrect={
-                  item.kind === "BULLETIN" && item.bulletin?.quiz != null
-                    ? (attemptCache.current.get(item.bulletin.quiz.id)?.is_correct ??
-                        item.bulletin.quiz.attempt?.is_correct ??
-                        null)
-                    : null
-                }
-                quizTimedOut={
-                  item.kind === "BULLETIN" && item.bulletin?.quiz != null
-                    ? ((attemptCache.current.get(item.bulletin.quiz.id)?.selected_option_index === null &&
-                        attemptCache.current.has(item.bulletin.quiz.id)) ||
-                        (item.bulletin.quiz.attempt != null &&
-                          item.bulletin.quiz.attempt.selected_option_index === null))
-                    : false
-                }
-              />
-            )}
+            renderItem={({ item }) => {
+              const quiz = item.kind === "BULLETIN" ? item.bulletin?.quiz : null;
+              const attempt = quiz ? (attempts.get(quiz.id) ?? quiz.attempt) : null;
+              return (
+                <ChatRow
+                  post={item}
+                  showTag={isRoot}
+                  onOpenBulletin={openBulletin}
+                  quizAttempted={attempt != null || (quiz != null && answered.has(quiz.id))}
+                  quizCorrect={attempt?.is_correct ?? null}
+                  quizTimedOut={attempt != null && attempt.selected_option_index === null}
+                />
+              );
+            }}
             contentContainerStyle={styles.listContent}
             onEndReached={hasMore ? loadMore : undefined}
             onEndReachedThreshold={0.4}
@@ -307,13 +331,17 @@ export default function ChatScreen() {
       {bulletinPost && (
         <BulletinOverlay
           post={bulletinPost}
-          onClose={() => setBulletinPost(null)}
+          onClose={closeBulletin}
           headerHeight={headerHeight}
           tabBarHeight={tabBarHeight}
-          onAttempted={(quizId, attempt) => {
-            attemptCache.current.set(quizId, attempt);
-            setAttemptedQuizIds((prev) => new Set(prev).add(quizId));
-          }}
+          onAttempted={remember}
+          onAlreadyAnswered={markAnswered}
+          checkingAttempt={
+            checkingQuizId != null && checkingQuizId === bulletinPost.bulletin?.quiz?.id
+          }
+          loadPreviousAttempt={async () =>
+            (await loadLatestBulletin(bulletinPost))?.quiz?.attempt ?? null
+          }
         />
       )}
     </View>

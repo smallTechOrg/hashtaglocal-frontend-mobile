@@ -1,6 +1,7 @@
 import {
   BulletinQuiz,
   BulletinQuizAttempt,
+  QuizAlreadyAttemptedError,
   submitQuizAttempt,
 } from "@/api/bulletin";
 import CustomText from "@/components/CustomText";
@@ -14,7 +15,8 @@ import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from "react-nat
 const ACCENT = "#256D1B";
 const QUIZ_SECONDS = 15;
 
-type Phase = "idle" | "active" | "submitting" | "done";
+// "answered": already attempted, but the earlier result couldn't be loaded.
+type Phase = "idle" | "active" | "submitting" | "done" | "answered";
 
 // Keyed by quiz ID — survives component unmount so the timer continues if the overlay is closed and reopened.
 const quizTimerStore = new Map<number, number>(); // quizId -> Date.now() when started
@@ -34,10 +36,16 @@ export default function BulletinQuizSection({
   quiz,
   onAttempted,
   onQuizStart,
+  loadPreviousAttempt,
+  onAlreadyAnswered,
 }: {
   quiz: BulletinQuiz;
   onAttempted?: (attempt: BulletinQuizAttempt) => void;
   onQuizStart?: () => void;
+  /** Fetches the viewer's earlier attempt, for when the server says there is one. */
+  loadPreviousAttempt?: () => Promise<BulletinQuizAttempt | null>;
+  /** Called when the quiz turns out to be answered and that result can't be shown. */
+  onAlreadyAnswered?: () => void;
 }) {
   const { user } = useUser();
   const [phase, setPhase] = useState<Phase>(() => {
@@ -95,13 +103,23 @@ export default function BulletinQuizSection({
         setPhase("done");
         onAttempted?.(newAttempt);
       } catch (e) {
+        if (e instanceof QuizAlreadyAttemptedError) {
+          // Answered elsewhere: show that result instead of an error (SMA-240).
+          quizTimerStore.delete(quiz.id);
+          const previous = (await loadPreviousAttempt?.().catch(() => null)) ?? null;
+          setAttempt(previous);
+          setPhase(previous ? "done" : "answered");
+          if (previous) onAttempted?.(previous);
+          else onAlreadyAnswered?.();
+          return;
+        }
         submittedRef.current = false;
         setPhase("idle");
         setSecondsLeft(QUIZ_SECONDS);
         setError(e instanceof Error ? e.message : "Couldn't submit. Try again.");
       }
     },
-    [quiz.id, onAttempted],
+    [quiz.id, onAttempted, loadPreviousAttempt, onAlreadyAnswered],
   );
 
   // Countdown while the quiz is active; hitting zero records a missed attempt.
@@ -174,6 +192,14 @@ export default function BulletinQuizSection({
             <CustomText style={styles.explanationText}>{attempt.explanation}</CustomText>
           </View>
         ) : null}
+      </View>
+    );
+  }
+
+  if (phase === "answered") {
+    return (
+      <View style={styles.card}>
+        <CustomText style={styles.muted}>You&apos;ve already answered this quiz.</CustomText>
       </View>
     );
   }

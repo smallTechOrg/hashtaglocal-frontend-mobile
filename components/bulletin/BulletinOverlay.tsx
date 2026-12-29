@@ -6,7 +6,7 @@ import { useKarma } from "@/utils/KarmaContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import { BulletinQuizAttempt } from "@/api/bulletin";
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -31,12 +31,20 @@ export default function BulletinOverlay({
   headerHeight,
   tabBarHeight,
   onAttempted,
+  onAlreadyAnswered,
+  checkingAttempt,
+  loadPreviousAttempt,
 }: {
   post: FeedPost;
   onClose: () => void;
   headerHeight: number;
   tabBarHeight: number;
   onAttempted?: (quizId: number, attempt: BulletinQuizAttempt) => void;
+  /** The server says the quiz was answered, but the earlier result couldn't be loaded. */
+  onAlreadyAnswered?: (quizId: number) => void;
+  /** True while we look up whether this quiz was already answered. */
+  checkingAttempt?: boolean;
+  loadPreviousAttempt?: () => Promise<BulletinQuizAttempt | null>;
 }) {
   const { addEarnedKarma } = useKarma();
   const bulletin = post.bulletin;
@@ -167,8 +175,15 @@ export default function BulletinOverlay({
                   </>
                 )}
 
-                {bulletin.quiz ? (
+                {bulletin.quiz && checkingAttempt ? (
+                  <ActivityIndicator color={ACCENT} accessibilityLabel="Loading the quiz" />
+                ) : bulletin.quiz ? (
                   <BulletinQuizSection
+                    loadPreviousAttempt={loadPreviousAttempt}
+                    onAlreadyAnswered={() => {
+                      setQuizStarted(false);
+                      onAlreadyAnswered?.(bulletin.quiz!.id);
+                    }}
                     quiz={bulletin.quiz}
                     onQuizStart={() => setQuizStarted(true)}
                     onAttempted={(attempt) => {

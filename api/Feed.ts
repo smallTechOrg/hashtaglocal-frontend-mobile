@@ -1,4 +1,4 @@
-import { CreateFeedPostRequest, FeedListResponse } from "@/models/Feed";
+import { CreateFeedPostRequest, FeedListResponse, FeedPost } from "@/models/Feed";
 import { apiPost, apiRequest, getValidAccessToken } from "@/utils/apiClient";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
@@ -23,6 +23,19 @@ export async function fetchHashtagByCoords(lat: number, lng: number): Promise<st
   } catch {
     return null;
   }
+}
+
+/** One published post as the viewer sees it now: a bulletin carries their quiz attempt. */
+export async function fetchFeedPost(postId: number): Promise<FeedPost | null> {
+  const token = await getValidAccessToken();
+  const res = await apiRequest(`${API_BASE_URL}${API_ENDPOINTS.FEED}/${postId}`, {
+    method: "GET",
+    skipAuth: true,
+    timeout: 8_000,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`Feed post request failed (${res.status})`);
+  return (await res.json()).data ?? null;
 }
 
 export interface LocalityOption {
