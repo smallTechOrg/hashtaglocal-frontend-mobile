@@ -15,8 +15,12 @@ interface NewsContextType {
 
 /** A quick look at another app is no reason to load again. */
 const REFRESH_AFTER_MS = 60 * 1000;
-/** The tab is hidden without news, so after a failure nobody can ask for a new try. */
+/**
+ * The tab is hidden without news, so after a failure nobody can ask for a new try. Each wait is
+ * twice as long as the last, up to 16 minutes, so that the apps do not keep a backend down.
+ */
 const RETRY_AFTER_MS = 30 * 1000;
+const MAX_DOUBLINGS = 5;
 
 const NewsContext = createContext<NewsContextType | undefined>(undefined);
 
@@ -24,7 +28,8 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   const { hashtag, isRoot } = useHashtag();
   const [news, setNews] = useState<NewsStory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  /** How many requests in a row have failed. */
+  const [failures, setFailures] = useState(0);
   const latest = useRef(0);
 
   // Only the latest request counts, so a slow answer for a hashtag the user has left is dropped.
@@ -34,10 +39,10 @@ export function NewsProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (request !== latest.current) return;
         setNews(data);
-        setFailed(false);
+        setFailures(0);
       })
       .catch(() => {
-        if (request === latest.current) setFailed(true);
+        if (request === latest.current) setFailures((n) => n + 1);
       })
       .finally(() => {
         if (request === latest.current) setLoading(false);
@@ -47,7 +52,7 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   // Clears the list first, so one hashtag never shows the news of another.
   const reload = useCallback(() => {
     setNews([]);
-    setFailed(false);
+    setFailures(0);
     setLoading(true);
     load();
   }, [load]);
@@ -69,13 +74,14 @@ export function NewsProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   useEffect(() => {
-    if (!failed) return;
-    const timer = setInterval(load, RETRY_AFTER_MS);
-    return () => clearInterval(timer);
-  }, [failed, load]);
+    if (failures === 0) return;
+    const wait = RETRY_AFTER_MS * 2 ** Math.min(failures - 1, MAX_DOUBLINGS);
+    const timer = setTimeout(load, wait);
+    return () => clearTimeout(timer);
+  }, [failures, load]);
 
   return (
-    <NewsContext.Provider value={{ news, loading, failed: failed && news.length === 0, reload }}>
+    <NewsContext.Provider value={{ news, loading, failed: failures > 0 && news.length === 0, reload }}>
       {children}
     </NewsContext.Provider>
   );

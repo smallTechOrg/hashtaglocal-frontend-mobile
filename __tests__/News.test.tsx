@@ -107,6 +107,21 @@ describe("NewsProvider", () => {
     }
   });
 
+  it("waits longer after each failure", async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetchNews.mockRejectedValue(new Error("offline"));
+      render(tree());
+      await act(async () => {});
+      for (const [wait, calls] of [[30_000, 2], [30_000, 2], [30_000, 3], [119_000, 3], [1_000, 4]]) {
+        await act(async () => jest.advanceTimersByTime(wait));
+        expect(mockFetchNews).toHaveBeenCalledTimes(calls);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   describe("when the app comes back", () => {
     let change: (state: AppStateStatus) => void;
     let now: jest.SpyInstance;
