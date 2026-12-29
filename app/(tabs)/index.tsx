@@ -95,15 +95,25 @@ export default function ChatScreen() {
     [],
   );
   // Attempts learned since the feed loaded, so the card and the overlay don't offer a quiz twice.
-  const { attempts, remember } = useQuizAttempts(user?.username);
+  const { attempts, answered, remember, markAnswered } = useQuizAttempts(user?.username);
   // The quiz whose attempt is being looked up: it isn't offered until we know.
   const [checkingQuizId, setCheckingQuizId] = useState<number | null>(null);
+  // Counts lookups: only the newest one may finish, so a double tap or a close drops older ones.
+  const checkSeq = useRef(0);
+
+  function closeBulletin() {
+    checkSeq.current += 1;
+    setCheckingQuizId(null);
+    setBulletinPost(null);
+  }
 
   // The feed holds the previous account's attempts: load it again for the new one.
   const feedUser = useRef(user?.username);
   useEffect(() => {
     if (feedUser.current === user?.username) return;
     feedUser.current = user?.username;
+    checkSeq.current += 1;
+    setCheckingQuizId(null);
     setBulletinPost(null);
     reload();
   }, [user?.username, reload]);
@@ -116,6 +126,7 @@ export default function ChatScreen() {
   }
 
   async function openBulletin(post: FeedPost) {
+    const seq = ++checkSeq.current;
     if (post.bulletin_id != null) trackBulletinOpened(post.bulletin_id);
     const shown = withAttempt(post);
     const quiz = shown.bulletin?.quiz;
@@ -131,7 +142,8 @@ export default function ChatScreen() {
     if (!loggedIn || post.id <= 0 || isQuizActive(quiz.id)) return;
     setCheckingQuizId(quiz.id);
     const latest = await loadLatestBulletin(post);
-    setCheckingQuizId((id) => (id === quiz.id ? null : id));
+    if (seq !== checkSeq.current) return; // a newer open, a close or an account switch replaced it
+    setCheckingQuizId(null);
     if (!latest?.quiz?.attempt) return;
     remember(latest.quiz.id, latest.quiz.attempt);
     // Only if this bulletin is still the one open.
@@ -264,7 +276,7 @@ export default function ChatScreen() {
                   post={item}
                   showTag={isRoot}
                   onOpenBulletin={openBulletin}
-                  quizAttempted={attempt != null}
+                  quizAttempted={attempt != null || (quiz != null && answered.has(quiz.id))}
                   quizCorrect={attempt?.is_correct ?? null}
                   quizTimedOut={attempt != null && attempt.selected_option_index === null}
                 />
@@ -319,10 +331,11 @@ export default function ChatScreen() {
       {bulletinPost && (
         <BulletinOverlay
           post={bulletinPost}
-          onClose={() => setBulletinPost(null)}
+          onClose={closeBulletin}
           headerHeight={headerHeight}
           tabBarHeight={tabBarHeight}
           onAttempted={remember}
+          onAlreadyAnswered={markAnswered}
           checkingAttempt={
             checkingQuizId != null && checkingQuizId === bulletinPost.bulletin?.quiz?.id
           }

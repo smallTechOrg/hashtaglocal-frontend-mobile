@@ -31,6 +31,7 @@ export default function BulletinOverlay({
   headerHeight,
   tabBarHeight,
   onAttempted,
+  onAlreadyAnswered,
   checkingAttempt,
   loadPreviousAttempt,
 }: {
@@ -39,6 +40,8 @@ export default function BulletinOverlay({
   headerHeight: number;
   tabBarHeight: number;
   onAttempted?: (quizId: number, attempt: BulletinQuizAttempt) => void;
+  /** The server says the quiz was answered, but the earlier result couldn't be loaded. */
+  onAlreadyAnswered?: (quizId: number) => void;
   /** True while we look up whether this quiz was already answered. */
   checkingAttempt?: boolean;
   loadPreviousAttempt?: () => Promise<BulletinQuizAttempt | null>;
@@ -177,7 +180,10 @@ export default function BulletinOverlay({
                 ) : bulletin.quiz ? (
                   <BulletinQuizSection
                     loadPreviousAttempt={loadPreviousAttempt}
-                    onAlreadyAnswered={() => setQuizStarted(false)}
+                    onAlreadyAnswered={() => {
+                      setQuizStarted(false);
+                      onAlreadyAnswered?.(bulletin.quiz!.id);
+                    }}
                     quiz={bulletin.quiz}
                     onQuizStart={() => setQuizStarted(true)}
                     onAttempted={(attempt) => {

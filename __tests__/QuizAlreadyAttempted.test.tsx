@@ -102,3 +102,41 @@ it("forgets remembered attempts when the account changes", () => {
 
   expect(result.current.attempts.size).toBe(0);
 });
+
+it("ignores a result for the previous account that arrives after the switch", () => {
+  const { result, rerender } = renderHook((props: { name: string }) => useQuizAttempts(props.name), {
+    initialProps: { name: "asha" },
+  });
+  const ashasRemember = result.current.remember;
+  const ashasMarkAnswered = result.current.markAnswered;
+
+  rerender({ name: "ravi" });
+  act(() => {
+    ashasRemember(1, attempt);
+    ashasMarkAnswered(2);
+  });
+
+  expect(result.current.attempts.size).toBe(0);
+  expect(result.current.answered.size).toBe(0);
+});
+
+it("remembers a quiz answered elsewhere, until the account changes", () => {
+  const { result, rerender } = renderHook((props: { name: string }) => useQuizAttempts(props.name), {
+    initialProps: { name: "asha" },
+  });
+
+  act(() => result.current.markAnswered(3));
+  expect(result.current.answered.has(3)).toBe(true);
+
+  rerender({ name: "ravi" });
+  expect(result.current.answered.size).toBe(0);
+});
+
+it("tells the chat when the quiz was answered but the result can't be shown", async () => {
+  const onAlreadyAnswered = jest.fn();
+  const screen = render(<BulletinQuizSection quiz={quiz(4)} onAlreadyAnswered={onAlreadyAnswered} />);
+
+  await answer(screen);
+
+  await waitFor(() => expect(onAlreadyAnswered).toHaveBeenCalled());
+});
