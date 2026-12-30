@@ -1,4 +1,4 @@
-import { BulletinQuizAttempt, fetchBulletin, fetchBulletinForLocality } from "@/api/bulletin";
+import { BulletinQuizAttempt } from "@/api/bulletin";
 import { createFeedPost } from "@/api/Feed";
 import BulletinOverlay from "@/components/bulletin/BulletinOverlay";
 import ChatBulletinCard from "@/components/chat/ChatBulletinCard";
@@ -9,6 +9,7 @@ import CustomText from "@/components/CustomText";
 import { CreateFeedPostRequest, FeedPost } from "@/models/Feed";
 import { useHashtag } from "@/utils/HashtagContext";
 import { timeAgo } from "@/utils/FormatDate";
+import { bulletinForPush } from "@/utils/bulletinForPush";
 import {
   getBestKnownLocation,
   getFastLocationWithProgressiveWatch,
@@ -23,7 +24,6 @@ import { trackBulletinOpened } from "@/utils/analytics";
 import { onNotificationNavigate } from "@/utils/notificationService";
 import { useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +45,6 @@ export default function ChatScreen() {
   const { user } = useUser();
   const loggedIn = Boolean(user);
   const headerHeight = useHeaderHeight();
-  const tabBarHeight = useBottomTabBarHeight();
 
   // The selected hashtag is global (header dropdown) — shared across all tabs.
   const { hashtag, isRoot, setHashtag } = useHashtag();
@@ -77,6 +76,18 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [bulletinPost, setBulletinPost] = useState<FeedPost | null>(null);
+  const closeBulletin = useCallback(() => setBulletinPost(null), []);
+  // The header stays usable over the bulletin: choosing another locality closes it.
+  const shownHashtag = useRef(hashtag);
+  useEffect(() => {
+    if (shownHashtag.current === hashtag) return;
+    shownHashtag.current = hashtag;
+    setBulletinPost((open) =>
+      open?.hashtag?.replace(/^#/, "").toLowerCase() === hashtag ? open : null,
+    );
+  }, [hashtag]);
+  // A tapped bulletin push waits for the location check before it opens.
+  const [openingPush, setOpeningPush] = useState(false);
   // Counts bulletin pushes being opened: only the newest one's fetch may open the overlay.
   const bulletinPushSeq = useRef(0);
   // A tapped push for anything but a bulletin goes elsewhere (an issue, the map, another city's
@@ -87,6 +98,7 @@ export default function ChatScreen() {
       onNotificationNavigate((data) => {
         if (data.type === "BULLETIN") return;
         bulletinPushSeq.current += 1;
+        setOpeningPush(false);
         setBulletinPost(null);
       }),
     [],
@@ -126,19 +138,19 @@ export default function ChatScreen() {
       const seq = ++bulletinPushSeq.current;
       const isCurrent = () => mounted && seq === bulletinPushSeq.current;
       const target = request.hashtag?.replace(/^#/, "").toLowerCase();
-      if (target && target !== hashtagRef.current) setHashtag(target);
+      const show = (tag?: string) => {
+        if (tag && tag !== hashtagRef.current) setHashtag(tag);
+      };
+      setOpeningPush(true);
       try {
-        const bulletin = request.localityId
-          ? await fetchBulletinForLocality(request.localityId)
-          : await fetchBulletin(target ?? hashtagRef.current);
+        const { bulletin, hashtag: tag } = await bulletinForPush(request, hashtagRef.current);
         if (!isCurrent()) return;
+        setOpeningPush(false);
+        show(tag);
         if (!bulletin) {
           Alert.alert("Bulletin not ready", "Today's bulletin for this area isn't out yet. Check again later.");
           return;
         }
-        // Pushes from today's backend carry no hashtag: take the city from the bulletin itself.
-        const bulletinTag = bulletin.hashtag?.replace(/^#/, "").toLowerCase();
-        if (!target && bulletinTag && bulletinTag !== hashtagRef.current) setHashtag(bulletinTag);
         openBulletinRef.current({
           id: -bulletin.id,
           kind: "BULLETIN",
@@ -151,6 +163,8 @@ export default function ChatScreen() {
       } catch (e) {
         console.warn("[Chat] Couldn't open the bulletin from the push:", e);
         if (!isCurrent()) return;
+        setOpeningPush(false);
+        show(target);
         Alert.alert("Couldn't open the bulletin", "Check your connection and try again.");
       }
     }
@@ -304,12 +318,16 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
+      {openingPush && (
+        <View style={styles.openingPush} pointerEvents="none">
+          <ActivityIndicator size="large" color={ACCENT} accessibilityLabel="Opening bulletin" />
+        </View>
+      )}
+
       {bulletinPost && (
         <BulletinOverlay
           post={bulletinPost}
-          onClose={() => setBulletinPost(null)}
-          headerHeight={headerHeight}
-          tabBarHeight={tabBarHeight}
+          onClose={closeBulletin}
           onAttempted={(quizId, attempt) => {
             attemptCache.current.set(quizId, attempt);
             setAttemptedQuizIds((prev) => new Set(prev).add(quizId));
@@ -393,6 +411,7 @@ function ChatBody({
 }
 
 const styles = StyleSheet.create({
+  openingPush: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   container: { flex: 1, backgroundColor: "#ffffff" },
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 8 },

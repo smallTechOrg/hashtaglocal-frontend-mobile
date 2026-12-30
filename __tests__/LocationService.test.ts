@@ -1,8 +1,8 @@
 /**
  * LocationService: how old a remembered location may be (SMA-221).
  *
- * The app remembers its most accurate location fix and replaces it only with a more accurate one,
- * never just a newer one. The Nearby Issues check must not search around a spot the user has
+ * The app remembers its most accurate location fix. A less accurate one replaces it only once it
+ * is over 40 s old, so a remembered spot doesn't outlive a trip (SMA-256). The Nearby Issues check must not search around a spot the user has
  * walked away from, so getFastLocationWithProgressiveWatch reuses the remembered fix only while
  * it is under 40 s old and otherwise takes a fresh reading.
  */
@@ -51,14 +51,14 @@ describe("getFastLocationWithProgressiveWatch", () => {
     const atHome = await LocationService.getFastLocationWithProgressiveWatch(options);
     expect(atHome.success && atHome.location.latitude).toBe(HOME.latitude);
 
-    // The user walks 500 m to the park, where GPS is less accurate (15 m). The remembered
-    // location stays at home, because 15 m is not more accurate than 10 m.
+    // The user walks 500 m to the park, where GPS is less accurate (15 m). It still replaces the
+    // remembered location, which is too old to trust.
     jest.setSystemTime(Date.now() + 41_000);
     (Location.getCurrentPositionAsync as jest.Mock).mockResolvedValueOnce(position(PARK, 15));
 
     const atPark = await LocationService.getFastLocationWithProgressiveWatch(options);
 
-    expect(LocationService.getBestKnownLocation()?.latitude).toBe(HOME.latitude);
+    expect(LocationService.getBestKnownLocation()?.latitude).toBe(PARK.latitude);
     expect(atPark.success && atPark.location.latitude).toBe(PARK.latitude);
     expect(atPark.success && atPark.source).toBe("gps");
   });
@@ -73,5 +73,30 @@ describe("getFastLocationWithProgressiveWatch", () => {
     expect(again.success && again.source).toBe("cache");
     expect(again.success && again.location.latitude).toBe(HOME.latitude);
     expect(Location.getCurrentPositionAsync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getFreshLocation", () => {
+  it("reads the GPS again even while the remembered location is new", async () => {
+    (Location.getCurrentPositionAsync as jest.Mock).mockResolvedValueOnce(position(HOME, 10));
+    await LocationService.getFreshLocation();
+    (Location.getCurrentPositionAsync as jest.Mock).mockResolvedValueOnce(position(PARK, 15));
+
+    const fresh = await LocationService.getFreshLocation();
+
+    expect(fresh?.latitude).toBe(PARK.latitude);
+    // Under 40 s old, so the more accurate fix is still the remembered one.
+    expect(LocationService.getBestKnownLocation()?.latitude).toBe(HOME.latitude);
+  });
+
+  it("returns null without permission, and does not ask for it", async () => {
+    (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      status: "denied",
+      canAskAgain: true,
+    });
+
+    expect(await LocationService.getFreshLocation()).toBeNull();
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
   });
 });

@@ -122,6 +122,55 @@ export function getBestKnownLocation(): UserLocation | null {
   return _bestLocation;
 }
 
+// After this long, a newer reading replaces the remembered one even if it is less accurate: the
+// user may have travelled since (SMA-256).
+const BEST_LOCATION_MAX_AGE_MS = 40000;
+
+/** Remembers `loc` if it beats the remembered location. Returns true when it did. */
+function rememberLocation(loc: UserLocation): boolean {
+  const better =
+    !_bestLocation ||
+    loc.timestamp - _bestLocation.timestamp > BEST_LOCATION_MAX_AGE_MS ||
+    (loc.accuracy !== null &&
+      (_bestLocation.accuracy === null || loc.accuracy < _bestLocation.accuracy));
+  if (better) {
+    _bestLocation = loc;
+    _lastBestLocationTime = Date.now();
+  }
+  return better;
+}
+
+/**
+ * Reads the device's position now, ignoring the remembered one. Never asks for permission.
+ * Returns null when there is no permission or no reading in time.
+ */
+export async function getFreshLocation(timeoutMs = 10000): Promise<UserLocation | null> {
+  const { granted } = await checkLocationPermission();
+  if (!granted) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const position = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+      }),
+    ]);
+    const loc: UserLocation = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: position.coords.accuracy ?? null,
+      timestamp: position.timestamp,
+    };
+    rememberLocation(loc);
+    return loc;
+  } catch (e) {
+    console.debug("Fresh location fetch failed:", e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function subscribeToBestLocation(
   cb: (loc: UserLocation) => void,
   callImmediately: boolean = true
@@ -169,14 +218,7 @@ export async function startProgressiveWatch(options?: {
           timestamp: position.timestamp,
         };
 
-        const improved =
-          !_bestLocation ||
-          (loc.accuracy !== null &&
-            (_bestLocation.accuracy === null || loc.accuracy < _bestLocation.accuracy));
-
-        if (improved) {
-          _bestLocation = loc;
-          _lastBestLocationTime = Date.now();
+        if (rememberLocation(loc)) {
           for (const s of Array.from(_subscribers)) {
             try {
               s(loc);
@@ -324,15 +366,7 @@ export async function getFastLocationWithProgressiveWatch(
           timestamp: (quick as any).timestamp,
         };
 
-        // Update best location if this is better
-        if (
-          !_bestLocation ||
-          (firstLoc.accuracy !== null &&
-            (_bestLocation.accuracy === null || firstLoc.accuracy < _bestLocation.accuracy))
-        ) {
-          _bestLocation = firstLoc;
-          _lastBestLocationTime = Date.now();
-        }
+        rememberLocation(firstLoc);
 
         // Start background watcher for improvements
         if (!_watcher) {
@@ -417,15 +451,7 @@ export async function getFastLocationWithProgressiveWatch(
               ) {
                 bestFoundLocation = loc;
 
-                // Update global best location
-                if (
-                  !_bestLocation ||
-                  (loc.accuracy !== null &&
-                    (_bestLocation.accuracy === null || loc.accuracy < _bestLocation.accuracy))
-                ) {
-                  _bestLocation = loc;
-                  _lastBestLocationTime = Date.now();
-                }
+                rememberLocation(loc);
               }
 
               // instantLoad: resolve on first reading — caller already waited 5 s for getCurrentPositionAsync

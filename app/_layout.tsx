@@ -16,6 +16,7 @@ import {
   subscribeToBestLocation,
 } from "@/utils/LocationService";
 import { clearTokens, getAccessToken } from "@/utils/tokenStorage";
+import { useFollowPhysicalLocality } from "@/utils/useFollowPhysicalLocality";
 import { UserProvider, UserSummary, useUser } from "@/utils/UserContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { getCrashlytics, recordError as recordCrashError } from "@react-native-firebase/crashlytics";
@@ -196,6 +197,7 @@ function useProtectedRoute() {
 
 function NavigationContainer({ children }: { children: React.ReactNode }) {
   useProtectedRoute();
+  useFollowPhysicalLocality();
   const { isLoading } = useUser();
 
   if (isLoading) {
