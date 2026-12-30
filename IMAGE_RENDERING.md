@@ -35,15 +35,7 @@ Key details:
 
 **File:** `utils/ImageProcessing.ts`
 
-Before rendering, raw API media arrays are normalised by `processImageUrls`:
-
-```
-API mediaUrls[]  →  filter empty strings  →  validate/pass-through URLs  →  string[]
-                                                                     ↓ (if empty)
-                                                              [defaultImage]  ←  fallback asset
-```
-
-`formatLocationString` also runs here to build the `"address, colloquialName  Lat: X°N Long: Y°E"` string shown in overlays.
+`formatLocationString` builds the `"address, colloquialName  Lat: X°N Long: Y°E"` string shown in overlays.
 
 ---
 

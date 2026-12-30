@@ -17,12 +17,6 @@ export interface RefreshTokenResponse {
   data: AuthTokens;
 }
 
-export interface GoogleAuthResponse {
-  data: AuthTokens & {
-    is_new_user: boolean;
-  };
-}
-
 export interface AuthError {
   error: {
     errors: {
@@ -87,31 +81,6 @@ export async function refreshAuthToken(
       throw new RefreshRejectedError(message, response.status);
     }
     throw new Error(message);
-  }
-
-  return response.json();
-}
-
-// Start Google OAuth flow
-export async function googleAuth(): Promise<GoogleAuthResponse> {
-  const url = `${API_BASE_URL}/auth/google`;
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TIME_OUT);
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    signal: controller.signal,
-  });
-
-  clearTimeout(timeoutId);
-
-  if (!response.ok) {
-    const errorData: AuthError = await response.json();
-    throw new Error(errorData.error.message);
   }
 
   return response.json();

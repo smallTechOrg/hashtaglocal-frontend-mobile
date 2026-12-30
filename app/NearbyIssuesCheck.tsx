@@ -218,7 +218,6 @@ export default function NearbyIssuesCheck() {
 
   const [screenState, setScreenState] = useState<ScreenState>("loading");
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [nearbyIssues, setNearbyIssues] = useState<IssueWithDistance[]>([]);
   const [updatingIssueId, setUpdatingIssueId] = useState<number | null>(null);
 
@@ -313,7 +312,6 @@ export default function NearbyIssuesCheck() {
       }
 
       const location: UserLocation = result.location;
-      setUserLocation(location);
 
       // Ask the server for issues around the user. The shared `issues` list is only filled by
       // the Map tab, for the hashtag picked there: it is empty until the Map has been opened,

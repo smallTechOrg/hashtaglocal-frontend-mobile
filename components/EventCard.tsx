@@ -23,7 +23,6 @@ const formatEventType = (type: string): string =>
 
 export default function EventCard({ event, distanceMeters }: { event: Event; distanceMeters?: number }) {
   const color = getEventColor(event.type);
-  const hashtag = event.location.locality.hashtags[0] ?? "";
   const time = formatEventTime(event.start_time);
   const endTime = event.end_time ? formatEventTime(event.end_time) : null;
   const [imgSource, setImgSource] = useState<{ uri: string } | number>({ uri: event.image_url });

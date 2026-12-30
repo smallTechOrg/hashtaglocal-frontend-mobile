@@ -16,8 +16,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-const ACCENT = "#256D1B";
-
 function deg(v: number | null | undefined) {
   return v === null || v === undefined ? "—" : `${Math.round(v)}°`;
 }
