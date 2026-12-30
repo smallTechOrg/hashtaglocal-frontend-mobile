@@ -4,6 +4,8 @@ import { act, renderHook } from "@testing-library/react-native";
 import { AppState } from "react-native";
 
 const mockSetHashtag = jest.fn();
+const mockApiGet = jest.fn();
+let mockToken: string | null = "token";
 let mockHere: string | null = "city1";
 // About 111 m per 0.001 degree of latitude.
 const BASE = { latitude: 18.52, longitude: 73.85 };
@@ -23,6 +25,8 @@ jest.mock("@/utils/LocationService", () => ({
     return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   },
 }));
+jest.mock("@/utils/apiClient", () => ({ apiGet: (url: string) => mockApiGet(url) }));
+jest.mock("@/utils/tokenStorage", () => ({ getAccessToken: async () => mockToken }));
 jest.mock("@/api/Feed", () => ({ fetchHashtagByCoords: jest.fn(async () => mockHere) }));
 jest.mock("@react-native-async-storage/async-storage", () => ({
   getItem: jest.fn(async (key: string) => mockStore.get(key) ?? null),
@@ -46,6 +50,8 @@ async function reopen() {
 beforeEach(() => {
   mockSetHashtag.mockReset();
   mockStore.clear();
+  mockApiGet.mockReset().mockResolvedValue({ ok: true });
+  mockToken = "token";
   at("city1", 0);
   jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
     onAppState = listener as (state: string) => void;
@@ -94,6 +100,7 @@ it("keeps the last known locality when the lookup fails", async () => {
 });
 
 it("does not flip between two localities when readings wobble across their boundary", async () => {
+  at("city1", 0, 500);
   await start(); // city1, right at the boundary
   for (const [hashtag, metres] of [
     ["city2", 150],
@@ -102,41 +109,69 @@ it("does not flip between two localities when readings wobble across their bound
     ["city1", 0],
     ["city2", 400],
   ] as const) {
-    at(hashtag, metres);
+    at(hashtag, metres, 500);
     await reopen();
   }
   expect(mockSetHashtag).not.toHaveBeenCalled();
 });
 
-it("switches once the user is a kilometre past the last point, which follows them", async () => {
+it("switches after a short move into a nearby locality", async () => {
+  at("city1", 0, 100);
   await start();
-  at("city1", 800); // still city1: the last point moves here
+  at("city2", 700, 100);
   await reopen();
-  at("city2", 1500); // 700 m from the last point
+  expect(mockSetHashtag).toHaveBeenCalledWith("city2");
+});
+
+it("waits for a better reading when the move is within GPS error", async () => {
+  await start();
+  at("city2", 1000, 1500);
   await reopen();
   expect(mockSetHashtag).not.toHaveBeenCalled();
-  at("city2", 1900); // 1.1 km from it
+  at("city2", 1000, 30);
   await reopen();
-  expect(mockSetHashtag).toHaveBeenCalledTimes(1);
   expect(mockSetHashtag).toHaveBeenCalledWith("city2");
 });
 
 it("does not switch back on a wobble after moving", async () => {
   await start();
-  at("city2", 5000);
+  at("city2", 5000, 300);
   await reopen();
-  at("city1", 4900); // back across the boundary by 100 m
+  at("city1", 4900, 300); // back across the boundary by 100 m
   await reopen();
   expect(mockSetHashtag.mock.calls).toEqual([["city2"]]);
 });
 
-it("skips a reading too rough to place on either side of a boundary", async () => {
+it("saves the new location so notifications follow the user", async () => {
   await start();
-  at("city2", 5000, 1500);
+  at("city1", 300);
+  await reopen();
+  expect(mockApiGet).not.toHaveBeenCalled();
+  at("city2", 5000);
+  await reopen();
+  expect(mockApiGet).toHaveBeenCalledTimes(1);
+  expect(mockApiGet).toHaveBeenCalledWith(
+    expect.stringContaining(`/account/profile?lat=${mockLoc!.latitude}&lng=${mockLoc!.longitude}`),
+  );
+});
+
+it("tries again when saving the location fails", async () => {
+  await start();
+  mockApiGet.mockRejectedValueOnce(new Error("offline"));
+  at("city2", 5000);
   await reopen();
   expect(mockSetHashtag).not.toHaveBeenCalled();
-  at("city2", 5000, 30);
   await reopen();
+  expect(mockApiGet).toHaveBeenCalledTimes(2);
+  expect(mockSetHashtag).toHaveBeenCalledWith("city2");
+});
+
+it("still switches when logged out, without saving", async () => {
+  mockToken = null;
+  await start();
+  at("city2", 5000);
+  await reopen();
+  expect(mockApiGet).not.toHaveBeenCalled();
   expect(mockSetHashtag).toHaveBeenCalledWith("city2");
 });
 
